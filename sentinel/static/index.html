@@ -519,6 +519,9 @@ code{background:#ffffff0a;padding:1.5px 5px;border-radius:4px;color:#c8e6d8}
 /* state                                                               */
 /* ------------------------------------------------------------------ */
 const S = {
+  // When the UI is hosted separately (e.g. GitHub Pages), the backend lives on
+  // another origin. Local installs use same-origin ("").
+  apiBase: localStorage.getItem('sentinel_api_base') || '',
   token: localStorage.getItem('sentinel_token') || '',
   authorised: false,
   scope: [],
@@ -559,7 +562,13 @@ function toast(msg, kind){
 async function api(path, opts={}){
   const headers = Object.assign({'Content-Type':'application/json'}, opts.headers||{});
   if (S.token) headers['Authorization'] = 'Bearer ' + S.token;
-  const res = await fetch(path, Object.assign({}, opts, {headers}));
+  let base = S.apiBase;
+  if (!base && /github\.io$/.test(location.hostname)) {
+    base = await askServer();
+    S.apiBase = base;
+    localStorage.setItem('sentinel_api_base', base);
+  }
+  const res = await fetch(base + path, Object.assign({}, opts, {headers}));
   let data = {};
   try { data = await res.json(); } catch(e){}
   if (res.status === 401 && path !== '/api/unlock') { setAuth(false); throw new Error('Unauthorised — unlock with the audit token'); }
@@ -644,7 +653,7 @@ function unlockPrompt(){
 
 async function unlock(token){
   try{
-    const r = await fetch('/api/unlock', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({token})});
+    const r = await fetch(S.apiBase + '/api/unlock', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({token})});
     if (!r.ok) throw new Error('Invalid token');
     S.token = token; localStorage.setItem('sentinel_token', token);
     setAuth(true); toast('Operator unlocked');
@@ -655,9 +664,9 @@ async function unlock(token){
 async function refresh(){
   try{
     const st = await api('/api/status');
-    if (st.auto_login && !S.authorised) { const r = await fetch('/api/token'); if (r.ok) { const d = await r.json(); await unlock(d.token); return; } }
+    if (st.auto_login && !S.authorised) { const r = await fetch(S.apiBase + '/api/token'); if (r.ok) { const d = await r.json(); await unlock(d.token); return; } }
     if (st.authorised) {
-      if (!S.token) { const r = await fetch('/api/token'); if (r.ok){ const d = await r.json(); S.token = d.token; localStorage.setItem('sentinel_token', d.token);} }
+      if (!S.token) { const r = await fetch(S.apiBase + '/api/token'); if (r.ok){ const d = await r.json(); S.token = d.token; localStorage.setItem('sentinel_token', d.token);} }
       setAuth(true);
     }
     S.scope = st.scope || [];
@@ -675,6 +684,17 @@ async function refresh(){
     eng.title = st.llm ? 'LLM provider connected' : 'Offline engine — deterministic tool routing + templates';
     eng.querySelector('span:last-child').textContent = st.llm ? 'LLM engine' : 'Offline engine';
   }catch(e){ /* server asleep */ }
+}
+
+async function askServer(){
+  const raw = prompt(
+    'Sentinel backend URL\n\n' +
+    'This page is hosted statically, so it needs your Sentinel server to do any work.\n' +
+    'Enter it (e.g. https://sentinel.example.com or http://192.168.0.12:8080):');
+  if (!raw) return '';
+  let u = raw.trim();
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  return u.replace(/\/+$/, '');
 }
 
 async function loadEnv(){
@@ -1053,7 +1073,7 @@ async function loadReports(){
     box.innerHTML = `<table><thead><tr><th>Report</th><th>Generated</th><th>Size</th><th></th></tr></thead><tbody>` +
       d.reports.map(r=>`<tr><td>${esc(r.title)}<div style="font-size:11px;color:var(--dim)" class="mono">${esc(r.name)}</div></td>
       <td style="color:var(--muted)">${esc(r.modified)} UTC</td><td style="color:var(--muted)">${(r.size/1024).toFixed(1)} KB</td>
-      <td style="text-align:right"><a class="btn sm" href="/api/reports/${encodeURIComponent(r.name)}" download>Download</a></td></tr>`).join('') +
+      <td style="text-align:right"><a class="btn sm" href="${S.apiBase}/api/reports/${encodeURIComponent(r.name)}" download>Download</a></td></tr>`).join('') +
       '</tbody></table>';
   }catch(e){}
 }
@@ -1138,7 +1158,7 @@ async function loadProjects(){
     box.innerHTML = d.projects.map(p=>`<div class="project-card">
       <div class="pc-head"><span class="pc-name">${esc(p.name)}</span>
         <span style="margin-left:auto"></span>
-        <a class="btn sm" href="/api/projects/${encodeURIComponent(p.name)}.zip" download>ZIP ↓</a>
+        <a class="btn sm" href="${S.apiBase}/api/projects/${encodeURIComponent(p.name)}.zip" download>ZIP ↓</a>
       </div>
       <div class="pc-meta">${p.files} files · ${(p.bytes/1024).toFixed(1)} KB · ${new Date(p.modified*1000).toLocaleDateString()}</div>
     </div>`).join('');
@@ -1180,7 +1200,7 @@ async function speakText(text){
   // Fallback: server neural voice (better quality, needs network + server egress).
   try{
     fab.classList.add('playing');
-    const res = await fetch('/api/tts', {method:'POST', headers:{'Content-Type':'application/json'},
+    const res = await fetch(S.apiBase + '/api/tts', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({text: clean})});
     if (res.ok){
       const audio = new Audio(URL.createObjectURL(await res.blob()));
@@ -1235,7 +1255,7 @@ function dismissInstall(){
 }
 
 /* service worker: offline shell + installability */
-if ('serviceWorker' in navigator){
+if ('serviceWorker' in navigator && !/github\.io$/.test(location.hostname)){
   window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 }
 

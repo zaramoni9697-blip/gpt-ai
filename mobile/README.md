@@ -72,3 +72,17 @@ To run the backend on the phone itself you would need to bundle Python for
 Android (e.g. Chaquopy). That is a much larger build and the security guard's
 subprocess model needs adapting. If you need that, open a GitHub issue on the
 repo and describe your use case.
+
+---
+
+## Hosting the UI on GitHub Pages (optional)
+
+`main` is currently served by Pages in *legacy* mode. To publish the **UI shell**
+(no backend) via Actions instead:
+
+1. Repo → Settings → Pages → Source: **GitHub Actions**.
+2. Actions → **Publish UI shell to Pages (optional)** → Run workflow.
+
+The workflow refuses to deploy if it finds a token or scope file, and the
+published page asks each visitor for their own Sentinel server URL. Your scope,
+findings and audit log never leave your machine.

@@ -1,0 +1,46 @@
+name: Publish UI shell to Pages (optional)
+
+# Manual only. This publishes the *interface* — not the backend. Anyone opening
+# the Pages URL is asked for a Sentinel server URL; no scope data, tokens or
+# findings are ever included in the deployed files.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build a clean UI-only bundle
+        run: |
+          set -e
+          mkdir -p site
+          cp sentinel/static/index.html site/index.html
+          cp sentinel/static/icon-192.png sentinel/static/icon-512.png site/
+          # The Pages build must never ship a manifest that claims an API it does not have.
+          sed -i 's#<link rel="manifest"[^>]*>##' site/index.html
+          # Fail loudly if anything sensitive slipped in.
+          if grep -Ei "audit_token|sn-[A-Za-z0-9_-]{20,}|scope\\.json" site/index.html; then
+            echo "Refusing to deploy: possible secret in the UI bundle"; exit 1
+          fi
+          echo "UI-only bundle ready ($(du -sh site | cut -f1))"
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
