@@ -40,23 +40,29 @@ class SoftwareBuilderTests(unittest.TestCase):
             self.assertFalse(path.startswith("/"))
 
     def test_api_template_runs(self):
-        """The generated Flask API must import and serve /health."""
+        """The generated Flask API must import and serve /health.
+
+        Runs the generated file in its own namespace under a unique module name
+        so it can never shadow the real `app` module used by other tests.
+        """
+        import importlib.util
         import sys
         import tempfile
         from pathlib import Path
+
         project = software.build("Make a REST API", name="invoice-api")
         tmp = tempfile.mkdtemp()
-        src = Path(tmp) / "app.py"
+        src = Path(tmp) / "generated_app.py"
         src.write_text(project.files["app.py"])
-        sys.path.insert(0, tmp)
+        spec = importlib.util.spec_from_file_location("sentinel_generated_api", src)
+        mod = importlib.util.module_from_spec(spec)
         try:
-            import importlib
-            mod = importlib.import_module("app")
+            spec.loader.exec_module(mod)  # type: ignore[union-attr]
             client = mod.app.test_client()
             self.assertEqual(client.get("/health").json["status"], "ok")
             self.assertEqual(client.post("/api/items", json={}).status_code, 400)
         finally:
-            sys.path.remove(tmp)
+            sys.modules.pop("sentinel_generated_api", None)
 
     def test_detects_security_scripts_as_not_software(self):
         from sentinel.assistant import _wants_software

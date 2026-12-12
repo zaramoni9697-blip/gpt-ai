@@ -27,6 +27,7 @@ your engagement scope.
 """
 from __future__ import annotations
 
+import os
 import re
 from functools import wraps
 
@@ -45,7 +46,21 @@ from sentinel.tools import public_tools, run_tool
 
 app = Flask(__name__, static_folder=str(STATIC_DIR), static_url_path="/static")
 app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024  # 2 MB
-CORS(app, resources={r"/api/*": {"origins": "*"}})
+
+# CORS: the mobile/pages shell may live on another origin, but we do NOT want
+# every website in the world able to drive an operator's console. Same-origin
+# requests need no CORS at all; cross-origin is allow-listed explicitly.
+_ALLOWED_ORIGINS = [o.strip() for o in os.environ.get(
+    "SENTINEL_ALLOWED_ORIGINS",
+    "https://zaramoni9697-blip.github.io,capacitor://localhost,https://localhost",
+).split(",") if o.strip()]
+
+CORS(app, resources={r"/api/*": {
+    "origins": _ALLOWED_ORIGINS,
+    "allow_headers": ["Content-Type", "Authorization"],
+    "methods": ["GET", "POST", "DELETE", "OPTIONS"],
+    "max_age": 600,
+}})
 
 scope = Scope()
 TOKEN = audit_token()
@@ -551,7 +566,6 @@ def too_large(_):
 
 
 if __name__ == "__main__":
-    import os
     port = int(os.environ.get("PORT", 8080))
     print("=" * 62)
     print(" Sentinel — Ethical Hacking Assistant")
