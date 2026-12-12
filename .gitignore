@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Sentinel runtime state (scope, audit token, runs, reports, scripts)
+workspace/.audit_token
+workspace/runs.jsonl
+workspace/scope.json
+workspace/reports/
+workspace/scripts/
+workspace/sentinel-run-*/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
