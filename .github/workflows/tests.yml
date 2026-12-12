@@ -1,0 +1,46 @@
+name: Tests
+
+on:
+  push:
+    branches: [main, arena/**]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      # The on-device engine tests run the real APK JavaScript under node.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify the phone bundle matches the Python factory
+        run: python tools/check-mobile-bundle.py
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -t . -v
+
+      - name: Smoke-test the app imports and routes
+        run: |
+          python - <<'PY'
+          import app
+          rules = {r.rule for r in app.app.url_map.iter_rules()}
+          required = {"/", "/api/status", "/api/scope", "/api/tools/run", "/api/chat",
+                      "/api/software/build", "/api/projects", "/api/tts", "/manifest.webmanifest"}
+          missing = required - rules
+          assert not missing, f"missing routes: {missing}"
+          print(f"{len(rules)} routes registered")
+          PY

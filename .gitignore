@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Sentinel runtime state (scope, audit token, runs, reports, scripts)
+workspace/.audit_token
+workspace/runs.jsonl
+workspace/scope.json
+workspace/reports/
+workspace/scripts/
+workspace/sentinel-run-*/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Node / Capacitor
+node_modules/
+
+# Android build outputs (keep the Gradle project, drop generated artifacts)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/capacitor-cordova-android-plugins/build/
+*.jks
+*.keystore
+
+# Generated projects (runtime workspace)
+workspace/projects/
+workspace/audio/
