@@ -103,18 +103,23 @@ jobs:
             [ -f "$ASSETS/$f" ] || { echo "missing assets/public/$f"; exit 1; }
             echo "- assets/public/$f ✓" >> "$GITHUB_STEP_SUMMARY"
           done
-          ARC=$(grep -o '"web-app"' "$ASSETS/templates.js" | wc -l)
-          [ "$ARC" -ge 1 ] || { echo "templates.js has no archetypes"; exit 1; }
-          TOKENS=$(grep -c '%%TITLE%%' "$ASSETS/templates.js" || true)
-          echo "- archetype tokens present: $TOKENS" >> "$GITHUB_STEP_SUMMARY"
-          [ "$TOKENS" -ge 18 ] || { echo "templates.js looks incomplete"; exit 1; }
+          ARC=$(grep -o '"kind"' "$ASSETS/templates.js" | wc -l)
+          echo "- archetypes in bundle: $ARC" >> "$GITHUB_STEP_SUMMARY"
+          [ "$ARC" -ge 18 ] || { echo "templates.js looks incomplete ($ARC)"; exit 1; }
+          TOKENS=$(grep -o '%%TITLE%%' "$ASSETS/templates.js" | wc -l)
+          echo "- title tokens: $TOKENS" >> "$GITHUB_STEP_SUMMARY"
+          [ "$TOKENS" -ge 1 ] || { echo "templates not tokenised"; exit 1; }
+          # The engine must exist and be non-trivial.
+          ENGINE=$(stat -c%s "$ASSETS/engine.js")
+          echo "- engine.js: $ENGINE bytes" >> "$GITHUB_STEP_SUMMARY"
+          [ "$ENGINE" -gt 5000 ] || { echo "engine.js too small"; exit 1; }
 
           # The Filesystem plugin must be compiled into the APK.
-          if [ -f /tmp/apk/assets/capacitor.plugins.json ]; then
-            grep -q filesystem /tmp/apk/assets/capacitor.plugins.json \
-              || { echo "Filesystem plugin not registered"; exit 1; }
-            echo "- Filesystem plugin registered ✓" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          PLUGINS=/tmp/apk/assets/capacitor.plugins.json
+          [ -f "$PLUGINS" ] || { echo "capacitor.plugins.json missing"; exit 1; }
+          grep -q filesystem "$PLUGINS" \
+            || { echo "Filesystem plugin not registered"; exit 1; }
+          echo "- Filesystem plugin registered ✓" >> "$GITHUB_STEP_SUMMARY"
           # ...and its Java must actually be in the dex.
           if command -v dexdump >/dev/null 2>&1; then
             dexdump -f /tmp/apk/classes*.dex 2>/dev/null | grep -qi filesystem \
