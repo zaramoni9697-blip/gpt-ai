@@ -22,7 +22,6 @@ workspace/sentinel-run-*/
 
 # Node / Capacitor
 node_modules/
-package-lock.json
 
 # Android build outputs (keep the Gradle project, drop generated artifacts)
 android/.gradle/
