@@ -64,10 +64,29 @@ jobs:
           echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
           ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Rename APK
+      - name: Rename and verify APK
         run: |
+          set -e
           mkdir -p dist
           cp android/app/build/outputs/apk/debug/app-debug.apk dist/sentinel-debug.apk
+          APK=dist/sentinel-debug.apk
+          echo "### APK verification" >> "$GITHUB_STEP_SUMMARY"
+          SIZE=$(stat -c%s "$APK")
+          echo "- Size: $SIZE bytes" >> "$GITHUB_STEP_SUMMARY"
+          [ "$SIZE" -gt 1000000 ] || { echo "APK too small — build looks broken"; exit 1; }
+          # It is a ZIP; check the Android manifest and dex are inside.
+          unzip -l "$APK" | awk '{print $4}' > /tmp/apkfiles.txt
+          grep -qx "AndroidManifest.xml" /tmp/apkfiles.txt || { echo "no AndroidManifest.xml"; exit 1; }
+          grep -q "classes.dex" /tmp/apkfiles.txt || { echo "no classes.dex"; exit 1; }
+          echo "- Contains AndroidManifest.xml and classes.dex ✓" >> "$GITHUB_STEP_SUMMARY"
+          # Package id + permissions via aapt2 if available
+          AAPT=$(find "$ANDROID_SDK_ROOT/build-tools" -name aapt2 | sort | tail -1)
+          if [ -n "$AAPT" ]; then
+            "$AAPT" dump badging "$APK" 2>/dev/null | head -3 >> "$GITHUB_STEP_SUMMARY" || true
+            "$AAPT" dump permissions "$APK" 2>/dev/null | grep -i internet >> "$GITHUB_STEP_SUMMARY" || \
+              { echo "INTERNET permission missing!"; exit 1; }
+          fi
+          echo "- sha256: $(sha256sum "$APK" | cut -d' ' -f1)" >> "$GITHUB_STEP_SUMMARY"
           ls -lh dist/
 
       - name: Upload APK artifact
