@@ -97,7 +97,9 @@ jobs:
           retention-days: 90
 
       - name: Prove the offline factory is inside the APK
-        continue-on-error: true
+        # Runs after the upload, so a failure here never costs you the download;
+        # it only flags that the shipped APK lacks the tested engine.
+        continue-on-error: false
         run: |
           APK=dist/sentinel-debug.apk
           rm -rf /tmp/apk
@@ -131,8 +133,28 @@ jobs:
             echo "- Filesystem plugin: NOT FOUND" >> "$GITHUB_STEP_SUMMARY"
             ok=0
           fi
-          echo "- overall: $([ $ok = 1 ] && echo PASS || echo CHECK)" >> "$GITHUB_STEP_SUMMARY"
-          exit 0
+          # Hard gate: the files inside the APK must be byte-identical to the
+          # ones committed in mobile/www — otherwise the shipped app is not the
+          # one the tests validated.
+          MISMATCH=0
+          for f in engine.js templates.js zip.js index.html; do
+            if [ -f "$A/$f" ] && [ -f "mobile/www/$f" ]; then
+              a=$(sha256sum "$A/$f" | cut -d' ' -f1)
+              b=$(sha256sum "mobile/www/$f" | cut -d' ' -f1)
+              if [ "$a" != "$b" ]; then
+                echo "- MISMATCH $f: apk=$a repo=$b" >> "$GITHUB_STEP_SUMMARY"
+                MISMATCH=1
+              fi
+            fi
+          done
+          if [ "$MISMATCH" = 0 ] && [ "$ok" = 1 ]; then
+            echo "- byte-identical to mobile/www: YES" >> "$GITHUB_STEP_SUMMARY"
+            echo "offline factory verified inside the APK"
+            exit 0
+          fi
+          echo "- byte-identical to mobile/www: NO" >> "$GITHUB_STEP_SUMMARY"
+          echo "the APK does not contain the tested engine"
+          exit 1
 
       - name: Attach APK to release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
