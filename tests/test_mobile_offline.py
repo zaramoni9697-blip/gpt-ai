@@ -5,6 +5,7 @@ These tests exercise the JavaScript engine the phone runs, using node.
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -128,7 +129,8 @@ class OfflineEngineTests(unittest.TestCase):
 
 class BundleFreshnessTests(unittest.TestCase):
     def test_templates_js_matches_the_python_factory(self):
-        run = subprocess.run([str(ROOT / ".venv" / "bin" / "python"),
+        # Use the interpreter running the tests — CI has no .venv.
+        run = subprocess.run([sys.executable,
                               str(ROOT / "tools" / "check-mobile-bundle.py")],
                              capture_output=True, text=True, timeout=180)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
