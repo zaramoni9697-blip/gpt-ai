@@ -38,4 +38,12 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Offline factory: write project ZIPs to Downloads/Documents and share them.
+         WRITE_EXTERNAL_STORAGE is only honoured up to Android 9; from Android 10
+         the Filesystem plugin uses scoped storage instead. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
 </manifest>

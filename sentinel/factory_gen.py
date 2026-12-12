@@ -5,6 +5,8 @@ possible (Flask only for web archetypes) so the ZIP runs immediately.
 """
 from __future__ import annotations
 
+import re
+
 import json
 
 from .factory import Spec, compliance_for
@@ -1989,6 +1991,7 @@ HMAC-signed keys: the seller holds the secret, the product ships only a
 verifier. Never ship the signing secret inside the product.
 """
 import argparse
+import base64
 import hmac
 import json
 import os
@@ -2022,7 +2025,7 @@ def _b64(data: bytes) -> str:
 
 def _unb64(text: str) -> bytes:
     try:
-        return urlsafe_b64decode(text + "=" * (-len(text) % 4))
+        return base64.b32decode(text.upper() + "=" * (-len(text) % 8))
     except Exception:
         raise SystemExit("Malformed licence key")
 
@@ -2032,12 +2035,15 @@ def issue(customer: str, days: int) -> str:
                           timedelta(days=days)).strftime("%Y-%m-%d")},
                          separators=(",", ":")).encode()
     sig = hmac.new(secret(), payload, sha256).digest()[:16]
-    key = _b64(payload) + "." + _b64(sig)
+    # base32 has no '-' and no padding, so the dash grouping below is safe to
+    # strip later. base64url's own '-' used to corrupt the signature.
+    key = (base64.b32encode(payload).decode().rstrip("=") + "." +
+           base64.b32encode(sig).decode().rstrip("="))
     return "-".join(key[i:i + 5] for i in range(0, len(key), 5))
 
 
 def verify(key: str) -> dict:
-    compact = key.replace("-", "")
+    compact = key.replace("-", "").replace(" ", "")
     try:
         payload_b64, sig_b64 = compact.split(".")
     except ValueError:
@@ -2339,7 +2345,12 @@ if __name__ == "__main__":
 
 # Library archetype
 def library(spec: Spec) -> dict[str, str]:
-    pkg = spec.slug.replace("-", "_")[:24] or "mypkg"
+    # The importable package name. It must be a valid identifier, so it is
+    # derived from the TITLE (stable, ASCII) rather than the mutable project
+    # slug. %%PKG%% lets the mobile bundle substitute it independently.
+    pkg = re.sub(r"[^a-z0-9_]", "", spec.title.lower().replace(" ", "_").replace("-", "_"))[:24]
+    if not pkg or not pkg[0].isalpha():
+        pkg = "mypkg"
     f = {}
     f[f"{pkg}/__init__.py"] = f'''"""{spec.title} — reusable package."""
 

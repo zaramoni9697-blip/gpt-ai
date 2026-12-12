@@ -2,144 +2,457 @@
 <html lang="bn">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <meta name="theme-color" content="#0b0f14">
-<title>Sentinel</title>
+<title>Sentinel — অফলাইন</title>
 <style>
-:root{--bg:#0b0f14;--panel:#111820;--line:#1e2833;--text:#dbe6f0;--muted:#7d8fa3;--accent:#3ddc97}
-*{box-sizing:border-box}
+:root{
+  --bg:#0b0f14;--panel:#111820;--panel2:#0e141b;--line:#1e2833;
+  --text:#dbe6f0;--muted:#7d8fa3;--accent:#3ddc97;--accent2:#1f7d59;
+  --warn:#ffb020;--bad:#ff5c6c;--radius:14px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
-  font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Hind Siliguri',sans-serif}
-#setup{height:100%;display:flex;flex-direction:column;justify-content:center;
-  padding:28px 22px calc(28px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto}
-.logo{width:64px;height:64px;border-radius:18px;background:linear-gradient(140deg,#3ddc97,#1f7d59);
-  display:grid;place-items:center;font-size:32px;font-weight:900;color:#04120c;margin-bottom:22px}
-h1{font-size:22px;margin:0 0 6px}
-p.sub{color:var(--muted);font-size:13.5px;line-height:1.55;margin:0 0 26px}
-label{display:block;font-size:11.5px;letter-spacing:.4px;color:var(--muted);margin:0 0 7px}
-input{width:100%;background:#0a0f14;border:1px solid var(--line);border-radius:12px;color:var(--text);
-  padding:14px;font-size:16px;outline:none}
-input:focus{border-color:#1f7d59;box-shadow:0 0 0 3px #3ddc9715}
-button{width:100%;margin-top:14px;padding:15px;border:none;border-radius:12px;background:var(--accent);
-  color:#04120c;font-size:15.5px;font-weight:700;font-family:inherit}
-button.ghost{background:transparent;border:1px solid var(--line);color:var(--muted);font-weight:500}
-button:disabled{opacity:.5}
-#err{color:#ff5c6c;font-size:12.5px;margin-top:10px;min-height:18px}
-.remember{display:flex;gap:9px;align-items:center;margin-top:16px;font-size:12.5px;color:var(--muted)}
-.remember input{width:auto;accent-color:var(--accent)}
-.tip{margin-top:26px;padding:13px 15px;border:1px solid #3ddc9733;background:#3ddc970a;
-  border-radius:11px;font-size:12px;color:#a6e6c9;line-height:1.6}
-.tip b{color:var(--text)}
-#frame{position:fixed;inset:0;border:0;width:100%;height:100%;display:none;background:var(--bg)}
-#loader{position:fixed;inset:0;display:none;place-items:center;background:var(--bg);z-index:10}
-.spin{width:34px;height:34px;border:3px solid #ffffff22;border-top-color:var(--accent);
-  border-radius:50%;animation:sp .8s linear infinite}
-@keyframes sp{to{transform:rotate(360deg)}}
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Hind Siliguri',sans-serif;
+  overscroll-behavior:none;-webkit-font-smoothing:antialiased}
+body{display:flex;flex-direction:column;height:100dvh}
+
+/* ── header ───────────────────────────────────────────── */
+header{display:flex;align-items:center;gap:10px;padding:14px 16px 10px;
+  padding-top:calc(14px + env(safe-area-inset-top));border-bottom:1px solid var(--line);
+  background:var(--panel);flex-shrink:0}
+.mark{width:34px;height:34px;border-radius:10px;flex-shrink:0;
+  background:linear-gradient(140deg,var(--accent),var(--accent2));
+  display:grid;place-items:center;font-weight:900;color:#04120c;font-size:17px}
+header h1{font-size:15.5px;margin:0;font-weight:700;letter-spacing:.2px}
+header .mode{margin-left:auto;font-size:10.5px;padding:4px 9px;border-radius:20px;
+  background:#3ddc9715;color:var(--accent);border:1px solid #3ddc9733;white-space:nowrap}
+header .mode.server{background:#ffb02015;color:var(--warn);border-color:#ffb02033}
+
+/* ── chat ─────────────────────────────────────────────── */
+#chat{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px;
+  -webkit-overflow-scrolling:touch}
+.msg{max-width:92%;animation:in .22s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.msg.me{align-self:flex-end}
+.bubble{padding:12px 14px;border-radius:var(--radius);font-size:14.5px;line-height:1.62;
+  overflow-wrap:anywhere}
+.msg.me .bubble{background:var(--accent);color:#04120c;border-bottom-right-radius:5px;
+  font-weight:500}
+.msg.ai .bubble{background:var(--panel);border:1px solid var(--line);
+  border-bottom-left-radius:5px}
+.bubble h2{font-size:15px;margin:14px 0 7px;color:var(--accent)}
+.bubble h2:first-child{margin-top:0}
+.bubble ul{margin:7px 0;padding-left:19px}
+.bubble li{margin:3px 0}
+.bubble code{background:#00000055;padding:1.5px 5px;border-radius:4px;font-size:12.5px;
+  font-family:ui-monospace,'SF Mono',Menlo,monospace}
+.bubble pre{background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+  padding:11px;overflow-x:auto;font-size:12px;margin:9px 0}
+.bubble pre code{background:none;padding:0;font-size:12px}
+.bubble table{width:100%;border-collapse:collapse;font-size:12.5px;margin:9px 0}
+.bubble th,.bubble td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+.bubble th{color:var(--accent);font-weight:600}
+.bubble strong{color:#fff}
+.bubble blockquote{margin:9px 0;padding:8px 12px;border-left:3px solid var(--warn);
+  background:#ffb02010;border-radius:0 8px 8px 0;font-size:13px}
+
+/* project result card */
+.card{margin-top:11px;border:1px solid var(--line);border-radius:12px;overflow:hidden;
+  background:var(--panel2)}
+.card-head{padding:10px 12px;border-bottom:1px solid var(--line);display:flex;
+  align-items:center;gap:8px;font-size:12.5px}
+.pill{font-size:10px;padding:2.5px 7px;border-radius:20px;font-weight:600;white-space:nowrap}
+.pill.safe{background:#3ddc9720;color:var(--accent)}
+.pill.grey{background:#ffb02020;color:var(--warn)}
+.files{max-height:150px;overflow-y:auto;padding:8px 12px;font-size:11.5px;
+  color:var(--muted);font-family:ui-monospace,monospace;line-height:1.85}
+.actions{display:flex;gap:8px;padding:10px 12px;background:#00000022}
+.actions button{flex:1;margin:0}
+
+/* ── buttons ──────────────────────────────────────────── */
+button{font-family:inherit;font-size:14px;font-weight:650;border:none;border-radius:11px;
+  padding:13px 16px;background:var(--accent);color:#04120c;cursor:pointer;
+  transition:opacity .15s,transform .1s}
+button:active{transform:scale(.975)}
+button:disabled{opacity:.45;pointer-events:none}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--muted);
+  font-weight:500}
+button.sm{padding:10px 14px;font-size:13px}
+
+/* ── composer ─────────────────────────────────────────── */
+#composer{flex-shrink:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+  border-top:1px solid var(--line);background:var(--panel);display:flex;gap:9px;
+  align-items:flex-end}
+#input{flex:1;background:var(--bg);border:1px solid var(--line);border-radius:20px;
+  color:var(--text);padding:12px 16px;font-size:15px;font-family:inherit;resize:none;
+  max-height:110px;min-height:46px;line-height:1.45;outline:none}
+#input:focus{border-color:var(--accent2)}
+#send{width:46px;height:46px;border-radius:50%;padding:0;font-size:19px;flex-shrink:0;
+  display:grid;place-items:center}
+
+/* ── chips ────────────────────────────────────────────── */
+.chips{display:flex;gap:7px;overflow-x:auto;padding:9px 12px 0;flex-shrink:0;
+  scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{white-space:nowrap;font-size:12px;padding:8px 13px;border-radius:20px;
+  background:var(--panel);border:1px solid var(--line);color:var(--muted);
+  font-weight:500;cursor:pointer;flex-shrink:0}
+.chip:active{background:var(--panel2);color:var(--text)}
+
+/* ── sheet ────────────────────────────────────────────── */
+#sheet{position:fixed;inset:0;background:#000000cc;backdrop-filter:blur(4px);
+  display:none;z-index:50;align-items:flex-end}
+#sheet.open{display:flex}
+.sheet-body{width:100%;max-height:88dvh;background:var(--panel);
+  border-radius:20px 20px 0 0;overflow-y:auto;
+  padding:20px 18px calc(20px + env(safe-area-inset-bottom));
+  animation:up .24s cubic-bezier(.2,.9,.3,1)}
+@keyframes up{from{transform:translateY(100%)}to{transform:none}}
+.sheet-body h2{margin:0 0 4px;font-size:17px}
+.sheet-body .sub{color:var(--muted);font-size:12.5px;margin:0 0 18px;line-height:1.55}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:11.5px;color:var(--muted);margin-bottom:6px}
+.field input{width:100%;background:var(--bg);border:1px solid var(--line);
+  border-radius:11px;color:var(--text);padding:13px 14px;font-size:15px;
+  font-family:inherit;outline:none}
+.field input:focus{border-color:var(--accent2)}
+.row{display:flex;gap:9px;margin-top:16px}
+.row button{flex:1}
+.note{margin-top:6px;font-size:12px;color:var(--muted);line-height:1.6}
+#toast{position:fixed;left:50%;transform:translateX(-50%);
+  bottom:calc(100px + env(safe-area-inset-bottom));z-index:80;display:flex;
+  flex-direction:column;gap:7px;align-items:center;pointer-events:none;width:calc(100% - 40px)}
+#toast div{background:#1b2530;border:1px solid var(--line);color:var(--text);
+  padding:11px 17px;border-radius:11px;font-size:12.5px;box-shadow:0 8px 26px #0009;
+  max-width:100%;text-align:center;line-height:1.45}
+#toast div.bad{border-color:#ff5c6c55;background:#2a1418}
+#toast div.ok{border-color:#3ddc9755;background:#0f2319}
 </style>
 </head>
 <body>
 
-<div id="setup">
-  <div class="logo">S</div>
+<header>
+  <div class="mark">S</div>
   <h1>Sentinel</h1>
-  <p class="sub">এথিক্যাল হ্যাকিং অ্যাসিস্ট্যান্ট। প্রথমে আপনার Sentinel সার্ভারের ঠিকানা দিন — এরপর অ্যাপটি চিরকাল সেই সার্ভারের সাথে যুক্ত থাকবে।</p>
+  <span class="mode" id="mode">অফলাইন</span>
+</header>
 
-  <label>Server URL</label>
-  <input id="url" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"
-         placeholder="https://sentinel.example.com">
-  <div class="remember"><input type="checkbox" id="save" checked><label for="save" style="margin:0">এই ডিভাইসে ঠিকানা মনে রাখুন</label></div>
-
-  <button id="connect" onclick="connect()">Connect →</button>
-  <button class="ghost" onclick="demo()">Skip (this phone's demo)</button>
-  <div id="err"></div>
-
-  <div class="tip">
-    <b>কোথায় সার্ভার পাবেন?</b><br>
-    • নিজের কম্পিউটারে: <code>http://192.168.x.x:8080</code><br>
-    • অনলাইনে: Render/Railway-তে deploy করা আপনার URL<br>
-    • টেস্ট করতে চাইলে উপরের “Skip” চাপুন
-  </div>
+<div class="chips" id="chips">
+  <div class="chip" onclick="quick('আমার দোকানের হিসাব রাখার অ্যাপ বানাও')">দোকানের হিসাব</div>
+  <div class="chip" onclick="quick('বাংলা ভয়েস অ্যাপ বানাও')">বাংলা ভয়েস</div>
+  <div class="chip" onclick="quick('একটা পাসওয়ার্ড ম্যানেজার বানাও')">পাসওয়ার্ড ভল্ট</div>
+  <div class="chip" onclick="quick('একটা গেম বানাও')">গেম</div>
+  <div class="chip" onclick="quick('নোট রাখার অফলাইন অ্যাপ বানাও')">নোট অ্যাপ</div>
+  <div class="chip" onclick="quick('ফাইল এনক্রিপশন টুল বানাও')">এনক্রিপশন</div>
+  <div class="chip" onclick="quick('ডেটা রিপোর্ট পাইপলাইন বানাও')">ডেটা রিপোর্ট</div>
+  <div class="chip" onclick="quick('টেলিগ্রাম বট বানাও')">টেলিগ্রাম বট</div>
+  <div class="chip" onclick="quick('আপটাইম মনিটর বানাও')">মনিটর</div>
 </div>
 
-<div id="loader"><div class="spin"></div></div>
-<iframe id="frame" title="Sentinel console" allow="microphone; clipboard-write"></iframe>
+<div id="chat"></div>
 
+<div id="composer">
+  <textarea id="input" rows="1" placeholder="কী বানাতে হবে লিখুন…"
+    oninput="grow(this)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send()}"></textarea>
+  <button id="send" onclick="send()" aria-label="পাঠান">↑</button>
+</div>
+
+<div id="sheet" onclick="if(event.target===this)closeSheet()">
+  <div class="sheet-body" id="sheetBody"></div>
+</div>
+
+<div id="toast"></div>
+
+<script src="templates.js"></script>
+<script src="zip.js"></script>
+<script src="engine.js"></script>
 <script>
-const KEY = 'sentinel_server_url';
-const $ = id => document.getElementById(id);
+'use strict';
 
-function normalise(raw){
-  let u = (raw || '').trim();
-  if (!u) return '';
-  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
-  return u.replace(/\/+$/, '');
+const $ = (s) => document.querySelector(s);
+const chat = $('#chat');
+let busy = false;
+let lastProject = null;
+const hasNative = !!(window.Capacitor && window.Capacitor.Plugins &&
+                      window.Capacitor.Plugins.Filesystem);
+
+/* ── markdown (small subset: headings, bold, code, lists, tables) ── */
+function esc(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g,
+    (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
-
-async function probe(base){
-  // The console exposes /api/status; a successful JSON response means this is Sentinel.
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 8000);
-  try{
-    const res = await fetch(base + '/api/status', {signal: ctrl.signal, headers:{'Accept':'application/json'}});
-    if (!res.ok) throw new Error('Server replied ' + res.status);
-    const data = await res.json();
-    if (typeof data.scope_count !== 'number') throw new Error('Not a Sentinel server');
-    return data;
-  } finally { clearTimeout(timer); }
+function inline(s){
+  return s
+    .replace(/`([^`]+)`/g, (_, c) => '<code>' + c + '</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>');
 }
-
-async function connect(urlOverride){
-  const base = normalise(urlOverride || $('url').value);
-  $('err').textContent = '';
-  if (!base){ $('err').textContent = 'সার্ভারের ঠিকানা লিখুন।'; return; }
-  $('connect').disabled = true;
-  $('err').textContent = 'সংযোগ পরীক্ষা করছি…';
-  try{
-    await probe(base);
-    if ($('save').checked) localStorage.setItem(KEY, base);
-    load(base);
-  }catch(e){
-    $('err').textContent = 'সংযোগ ব্যর্থ: ' + e.message +
-      ' — URL ঠিক আছে? সার্ভার চালু? HTTPS হলে সার্টিফিকেট বৈধ?';
-  }finally{ $('connect').disabled = false; }
-}
-
-function load(base){
-  $('setup').style.display = 'none';
-  $('loader').style.display = 'grid';
-  const frame = $('frame');
-  frame.src = base + '/';
-  frame.style.display = 'block';
-  frame.onload = () => { $('loader').style.display = 'none'; };
-  // If the iframe is blocked (server sends X-Frame-Options), offer to open natively.
-  setTimeout(() => {
-    if ($('loader').style.display !== 'none'){
-      $('loader').style.display = 'none';
-      if (confirm('এই সার্ভারটি অ্যাপের ভিতরে খুলতে দিচ্ছে না। ব্রাউজারে খুলবেন?')){
-        window.location.href = base;
-      }
+function md(text){
+  const lines = esc(text).split('\n');
+  const out = [];
+  let list = null, table = null;
+  const flushList = () => { if (list){ out.push('<ul>' + list.join('') + '</ul>'); list = null; } };
+  const flushTable = () => {
+    if (table){
+      let html = '<table><thead><tr>' + table.head.map((h)=>'<th>'+inline(h)+'</th>').join('') + '</tr></thead><tbody>';
+      table.rows.forEach((r) => {
+        html += '<tr>' + r.map((c)=>'<td>'+inline(c)+'</td>').join('') + '</tr>';
+      });
+      out.push(html + '</tbody></table>');
+      table = null;
     }
-  }, 6000);
-}
-
-function demo(){
-  // On a very first install with no server, point at a placeholder screen.
-  alert('আপনার Sentinel সার্ভারের URL দরকার। কম্পিউটারে `python app.py` চালালে টার্মিনালে URL দেখাবে।');
-}
-
-/* auto-reconnect if the URL is remembered */
-window.addEventListener('DOMContentLoaded', () => {
-  const saved = localStorage.getItem(KEY);
-  if (saved){
-    $('url').value = saved;
-    connect(saved);
+  };
+  for (const raw of lines){
+    const line = raw.trim();
+    if (/^\|/.test(line)){
+      const cells = line.replace(/^\||\|$/g, '').split('|').map((c)=>c.trim());
+      if (cells.every((c)=>/^:?-{2,}:?$/.test(c))) continue;      // separator row
+      if (!table) table = {head: cells, rows: []};
+      else table.rows.push(cells);
+      continue;
+    }
+    flushTable();
+    if (/^[-*] /.test(line)){ (list = list || []).push('<li>' + inline(line.slice(2)) + '</li>'); continue; }
+    flushList();
+    if (/^#{1,3} /.test(line)){ out.push('<h2>' + inline(line.replace(/^#+ /,'')) + '</h2>'); continue; }
+    if (/^&gt; /.test(line)){ out.push('<blockquote>' + inline(line.slice(5)) + '</blockquote>'); continue; }
+    if (!line){ out.push(''); continue; }
+    out.push('<div>' + inline(line) + '</div>');
   }
-});
+  flushList(); flushTable();
+  return out.join('');
+}
 
-/* Android back button: let the iframe/console handle it first */
-document.addEventListener('backbutton', () => {
-  if (history.length > 1) history.back();
-}, false);
+/* ── ui helpers ── */
+function toast(msg, kind){
+  const t = document.createElement('div');
+  if (kind) t.className = kind;
+  t.textContent = msg;
+  $('#toast').appendChild(t);
+  setTimeout(() => {
+    t.style.opacity = '0'; t.style.transition = '.3s';
+    setTimeout(() => t.remove(), 300);
+  }, 3600);
+}
+function bubble(who, html){
+  const wrap = document.createElement('div');
+  wrap.className = 'msg ' + who;
+  const b = document.createElement('div');
+  b.className = 'bubble';
+  b.innerHTML = html;
+  wrap.appendChild(b);
+  chat.appendChild(wrap);
+  chat.scrollTop = chat.scrollHeight;
+  return b;
+}
+function grow(el){
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 110) + 'px';
+}
+function quick(text){
+  $('#input').value = text;
+  grow($('#input'));
+  send();
+}
+
+/* ── the actual build ── */
+function send(){
+  if (busy) return;
+  const input = $('#input');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = ''; grow(input);
+  bubble('me', esc(text).replace(/\n/g, '<br>'));
+
+  busy = true;
+  const typing = bubble('ai', '<span style="color:var(--muted)">তৈরি করছি…</span>');
+
+  setTimeout(() => {
+    try{
+      const project = SentinelEngine.build(text);
+      lastProject = project;
+      typing.innerHTML = md(SentinelEngine.summarise(project));
+      typing.appendChild(projectCard(project));
+      chat.scrollTop = chat.scrollHeight;
+    }catch(e){
+      typing.innerHTML = md('দুঃখিত — **' + e.message + '**\n\nআবার চেষ্টা করুন, বা অন্য ভাষায় লিখুন।');
+    }finally{
+      busy = false;
+    }
+  }, 220);
+}
+
+function projectCard(p){
+  const card = document.createElement('div');
+  card.className = 'card';
+
+  const names = Object.keys(p.files).sort();
+  const head = document.createElement('div');
+  head.className = 'card-head';
+  head.innerHTML = '<b>' + esc(p.title) + '</b>' +
+    '<span class="pill ' + (p.lane === 'safe' ? 'safe' : 'grey') + '" style="margin-left:auto">' +
+    (p.lane === 'safe' ? 'নিরাপদ' : 'শর্তসাপেক্ষ') + '</span>';
+  card.appendChild(head);
+
+  const files = document.createElement('div');
+  files.className = 'files';
+  files.innerHTML = names.map((n) => esc(n)).join('<br>');
+  card.appendChild(files);
+
+  const actions = document.createElement('div');
+  actions.className = 'actions';
+
+  const dl = document.createElement('button');
+  dl.textContent = '⬇ ZIP নামান';
+  dl.onclick = () => downloadZip(p, dl);
+  actions.appendChild(dl);
+
+  const see = document.createElement('button');
+  see.className = 'ghost';
+  see.textContent = 'কোড দেখুন';
+  see.onclick = () => viewCode(p);
+  actions.appendChild(see);
+
+  card.appendChild(actions);
+  return card;
+}
+
+/* ── ZIP: save on the phone ── */
+async function downloadZip(project, btn){
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = 'বানাচ্ছি…';
+  try{
+    const entries = Object.keys(project.files).sort()
+      .map((rel) => [project.name + '/' + rel, project.files[rel]]);
+    entries.push([project.name + '/GENERATED-BY-SENTINEL.txt',
+      'Request: ' + project.title + '\nKind: ' + project.kind +
+      '\nFiles: ' + Object.keys(project.files).length +
+      '\nRun: ' + project.run + '\nBuilt offline on the phone.\n']);
+
+    const bytes = SentinelZip.makeZip(entries);
+    const filename = project.name + '.zip';
+
+    if (hasNative){
+      const FS = window.Capacitor.Plugins.Filesystem;
+      const b64 = SentinelZip.toBase64(bytes);
+      const saved = await FS.writeFile({
+        path: 'Sentinel/' + filename,
+        data: b64,
+        directory: 'DOCUMENTS',
+        recursive: true,
+      });
+      toast('সেভ হয়েছে → Documents/Sentinel/' + filename, 'ok');
+      setTimeout(() => openSheet(
+        '<h2>✅ ZIP সেভ হয়েছে</h2>' +
+        '<p class="sub">পুরো প্রজেক্টটা আপনার ফোনে আছে — কম্পিউটার বা ইন্টারনেট কিছুই লাগেনি।</p>' +
+        '<div style="background:var(--bg);border:1px solid var(--line);border-radius:11px;' +
+        'padding:14px;font-size:13px;line-height:1.9;margin-bottom:14px">' +
+        '<div style="color:var(--muted);font-size:11px">ফাইল</div>' +
+        '<div style="font-family:monospace;color:var(--accent)">' + esc(filename) + '</div>' +
+        '<div style="color:var(--muted);font-size:11px;margin-top:8px">কোথায়</div>' +
+        '<div style="font-family:monospace">Documents / Sentinel</div>' +
+        '<div style="color:var(--muted);font-size:11px;margin-top:8px">ফাইল সংখ্যা</div>' +
+        '<div>' + Object.keys(project.files).length + 'টি</div></div>' +
+        '<div class="row"><button onclick="shareZipAgain()">অন্য অ্যাপে পাঠান</button>' +
+        '<button class="ghost" onclick="closeSheet()">ঠিক আছে</button></div>' +
+        '<p class="note">খুলতে: ফোনের <b>Files</b> অ্যাপ → <b>Documents</b> → <b>Sentinel</b>. ' +
+        'ZIP খুললে ভেতরে পুরো প্রজেক্ট পাবেন, সাথে README.md-তে চালানোর নিয়ম।</p>',
+      ), 700);
+      window._lastZip = {FS, uri: saved.uri, filename};
+      shareFile(FS, saved.uri, filename);
+    }else{
+      // Browser fallback (testing on the desktop).
+      const blob = new Blob([bytes], {type: 'application/zip'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast('ZIP নামানো হয়েছে — ' + entries.length + ' ফাইল', 'ok');
+    }
+  }catch(e){
+    toast('ZIP ব্যর্থ: ' + (e.message || e), 'bad');
+  }finally{
+    btn.disabled = false; btn.textContent = label;
+  }
+}
+
+/* Re-share the ZIP the user just saved. */
+function shareZipAgain(){
+  const z = window._lastZip;
+  if (!z) { closeSheet(); return; }
+  if (window.Capacitor && window.Capacitor.Plugins.Share){
+    window.Capacitor.Plugins.Share.share({
+      title: z.filename, url: z.uri, dialogTitle: 'ZIP পাঠান'
+    }).catch(() => toast('শেয়ার করা যায়নি', 'bad'));
+  } else {
+    toast('শেয়ার শুধু অ্যাপে কাজ করে', 'bad');
+  }
+  closeSheet();
+}
+
+/* Offer the Android share sheet so the ZIP can go to WhatsApp/Drive/email. */
+async function shareFile(FS, uri, filename){
+  try{
+    const Share = window.Capacitor.Plugins.Share;
+    if (!Share || !uri) return;
+    FS.getUri({path: filename, directory: 'DOCUMENTS'});
+    await Share.share({title: filename, url: uri, dialogTitle: 'ZIP পাঠান'});
+  }catch(e){ /* sharing is optional */ }
+}
+
+/* ── code viewer ── */
+function viewCode(p){
+  const names = Object.keys(p.files).sort();
+  openSheet(
+    '<h2>' + esc(p.title) + '</h2>' +
+    '<p class="sub">' + names.length + 'টি ফাইল · ' + esc(p.run) + '</p>' +
+    '<div class="field"><label>ফাইল বাছুন</label>' +
+    '<input id="pick" list="filelist" placeholder="যেমন app.py">' +
+    '<datalist id="filelist">' + names.map((n)=>'<option value="'+esc(n)+'">').join('') +
+    '</datalist></div>' +
+    '<pre id="codeBox" style="background:var(--bg);border:1px solid var(--line);' +
+    'border-radius:11px;padding:12px;overflow:auto;max-height:52dvh;font-size:11.5px;' +
+    'line-height:1.5">ফাইল বাছুন…</pre>' +
+    '<div class="row"><button class="ghost" onclick="closeSheet()">বন্ধ করুন</button></div>'
+  );
+  const pick = $('#pick');
+  const box = $('#codeBox');
+  const show = (n) => {
+    if (!n || p.files[n] == null) return;
+    box.textContent = p.files[n];
+  };
+  pick.oninput = () => show(pick.value);
+  pick.value = names.find((n)=>n.endsWith('.py')) || names[0];
+  show(pick.value);
+}
+
+function openSheet(html){
+  $('#sheetBody').innerHTML = html;
+  $('#sheet').classList.add('open');
+}
+function closeSheet(){ $('#sheet').classList.remove('open'); }
+
+/* ── first run ── */
+function welcome(){
+  bubble('ai', md(
+    '## আসসালামু আলাইকুম\n\n' +
+    'আমি **Sentinel** — আপনার ফোনেই চলে, **কম্পিউটার বা সার্ভার কিছুই লাগবে না**।\n\n' +
+    'কী চাইবেন লিখুন, আমি পুরো প্রজেক্ট বানিয়ে **ZIP** দেব — সেটা ফোনে সেভ হবে, ' +
+    'পরে কম্পিউটারে খুললেই চলবে।\n\n' +
+    '**১৮ ধরনের প্রজেক্ট:** ওয়েব অ্যাপ, বাংলা ভয়েস, পাসওয়ার্ড ভল্ট, গেম, ' +
+    'ডেটা রিপোর্ট, এনক্রিপশন, বট, মনিটর, লাইব্রেরি আরও অনেক কিছু।\n\n' +
+    'নিচের বাটনগুলো এক চাপে চেষ্টা করুন।'
+  ));
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  welcome();
+  if (hasNative) $('#mode').textContent = 'অফলাইন · ফোনে';
+  // Electron/WebView2 first-paint
+  setTimeout(() => { chat.scrollTop = chat.scrollHeight; }, 60);
+});
 </script>
 </body>
 </html>

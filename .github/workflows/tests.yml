@@ -17,10 +17,18 @@ jobs:
           python-version: "3.11"
           cache: "pip"
 
+      # The on-device engine tests run the real APK JavaScript under node.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+
+      - name: Verify the phone bundle matches the Python factory
+        run: python tools/check-mobile-bundle.py
 
       - name: Run unit tests
         run: python -m unittest discover -s tests -t . -v
