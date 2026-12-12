@@ -96,6 +96,11 @@ jobs:
           echo "### Offline factory check" >> "$GITHUB_STEP_SUMMARY"
           rm -rf /tmp/apk && mkdir -p /tmp/apk
           unzip -q "$APK" -d /tmp/apk
+          echo "--- APK top level ---"
+          ls /tmp/apk
+          echo "--- assets ---"
+          find /tmp/apk/assets -maxdepth 2 -type f 2>/dev/null | head -20 \
+            || echo "(no assets directory)"
 
           # The web bundle must be present and actually contain all 18 templates.
           ASSETS=/tmp/apk/assets/public
