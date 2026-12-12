@@ -236,6 +236,35 @@ SOFTWARE_TRIGGERS = (
 )
 
 
+def _bangla_project_reply(result: dict, text: str) -> dict:
+    """Full Bangla reply for Bangla requests."""
+    from .factory import BANGLA_DESCRIPTIONS, BANGLA_LABELS
+
+    kind = result["kind"]
+    label = BANGLA_LABELS.get(kind, result["kind_label"])
+    desc = BANGLA_DESCRIPTIONS.get(kind, result["description"])
+    listing = "\n".join(f"- `{k}`" for k in sorted(result["files"]))
+    lane = "safe" if kind not in ("scraper", "scanner", "osint") else "grey"
+    lane_note = ("সাধারণ সফটওয়্যার — কোনো বিশেষ নিয়ম নেই।" if lane == "safe"
+                 else "**বেশিরভাগ জায়গায় বৈধ, তবে নিয়ম মানতে হবে** — "
+                      "শিপ করার আগে COMPLIANCE.md পড়ুন।")
+    note = result.get("substitution_note")
+    sub = f"\n> ⚠️ {note}\n" if note else ""
+    reply = (
+        f"তৈরি হয়ে গেছে — **{label}**।\n\n"
+        f"{desc}\n\n"
+        f"**{len(result['files'])}টি ফাইল:**\n{listing}\n\n"
+        f"**চালানো:** `{result['run']}`\n\n"
+        f"**আইনি দিক:** {lane_note}{sub}\n"
+        f"পলিসি রিভিউ: **{'পাস' if result['verdict']['allowed'] else 'ব্লক'}**\n\n"
+        f"**⬇ Download ZIP** চাপলেই পুরো প্রজেক্ট এক ফাইলে নামবে। "
+        "অথবা **Create project** দিয়ে ওয়ার্কস্পেসে রাখুন। "
+        "নতুন কিছু যোগ করতে চাইলে বলুন — আমি বাড়িয়ে দেব।"
+    )
+    return {"mode": "offline", "reply": reply, "suggested_project": result,
+            "project_verdict": result["verdict"], "tool_trace": []}
+
+
 LEGAL_WORRY = (
     "is it legal", "illegal", "law", "legal", "ami korte parbo", "allowed",
     "will i go to jail", "jail", "police", "case", "crime", "permission",
@@ -248,6 +277,23 @@ def _legal_worry(low: str) -> bool:
 
 
 def _legal_worry_reply(text: str) -> str:
+    from .factory import is_bangla
+    if is_bangla(text):
+        return (
+            "সোজা উত্তর: **Sentinel এটা বানাবে।** কোনো কিছু *অবৈধ মনে হওয়া* আর "
+            "*আসলে অবৈধ হওয়া* এক জিনিস নয় — আমি সাধারণ সফটওয়্যারের বিচারক নই।\n\n"
+            "আইনগত দিক আসলে কী ঠিক করে:\n\n"
+            "| প্রশ্ন | সিদ্ধান্ত |\n|---|---|\n"
+            "| টার্গেটটা কি আপনার নিজের, নাকি লিখিত অনুমতি আছে? | হ্যাঁ → বৈধ টেস্টিং |\n"
+            "| সাইটের Terms of Service অটোমেশন/স্ক্র্যাপিংয়ের অনুমতি দেয়? | না → চুক্তিভঙ্গ |\n"
+            "| অন্যের ব্যক্তিগত ডেটা নিচ্ছেন? | হ্যাঁ → প্রাইভেসি আইন প্রযোজ্য |\n"
+            "| নিজের প্রোডাক্ট/বেস? (লাইসেন্স কী, স্ক্যানার, ভল্ট) | হ্যাঁ → স্বাভাবিক সফটওয়্যার |\n\n"
+            "প্রতিটি প্রজেক্টের সাথে **COMPLIANCE.md** যায় — যেখানে ঠিক এই চেকলিস্টটা "
+            "থাকে। স্ক্র্যাপার, স্ক্যানার, এনক্রিপশন টুল — এগুলো ব্লক হয় না, বানানো হয়, "
+            "সাথে আইনি চেকলিস্ট দেওয়া হয়।\n\n"
+            "**বলুন কী বানাতে হবে** — আমি বানিয়ে দেব, চেকলিস্টসহ। শুধু একটা লাইন আমি "
+            "মানি না: আসল ম্যালওয়্যার (র‍্যানসমওয়্যার, পাসওয়ার্ড চুরি, ফিশিং, DDoS)।"
+        )
     return (
         "Straight answer: **Sentinel will build it.** Whether a feature *feels* illegal "
         "and whether it *is* illegal are different questions, and I don't play judge "
@@ -302,6 +348,8 @@ def chat_offline(message: str, scope: Scope) -> dict:
     if _wants_software(low):
         result = factory_build_mod.build(text)
         verdict = result["verdict"]
+        if result.get("spec", {}).get("bengali"):
+            return _bangla_project_reply(result, text)
         listing = "\n".join(f"- `{k}`" for k in sorted(result["files"]))
         comp = compliance_for(text, result["kind"])
         lane_note = {

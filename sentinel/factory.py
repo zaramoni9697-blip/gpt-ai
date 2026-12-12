@@ -40,6 +40,62 @@ class Archetype:
     run: str = "python app.py"
 
 
+# Bangla names for every project type — the UI and replies use these when the
+# user writes in Bangla.
+BANGLA_LABELS = {
+    "web-app": "ওয়েব অ্যাপ",
+    "api": "REST API",
+    "cli": "কমান্ড-লাইন টুল",
+    "scraper": "স্ক্র্যাপার",
+    "automation": "অটোমেশন স্ক্রিপ্ট",
+    "bot": "টেলিগ্রাম বট",
+    "desktop": "ডেস্কটপ অ্যাপ",
+    "game": "গেম",
+    "data": "ডেটা পাইপলাইন",
+    "pwa": "মোবাইল PWA",
+    "tts": "বাংলা ভয়েস অ্যাপ",
+    "library": "পাইথন লাইব্রেরি",
+    "encryption": "এনক্রিপশন টুল",
+    "password-manager": "পাসওয়ার্ড ম্যানেজার",
+    "monitor": "মনিটরিং টুল",
+    "license-tool": "লাইসেন্স কী টুল",
+    "scanner": "সিকিউরিটি স্ক্যানার",
+    "osint": "OSINT টুল",
+}
+
+BANGLA_DESCRIPTIONS = {
+    "web-app": "লগইন, ফর্ম আর CSV এক্সপোর্টসহ সম্পূর্ণ ওয়েব অ্যাপ।",
+    "api": "CRUD এন্ডপয়েন্ট, টেস্ট আর ডকারসহ REST API।",
+    "cli": "সাব-কমান্ড আর dry-run সাপোর্টসহ কমান্ড-লাইন টুল।",
+    "scraper": "robots.txt মানে, রেট লিমিট রাখে, ডেটা ক্যাশ করে।",
+    "automation": "ফাইল গোছানোর স্ক্রিপ্ট — dry-run আগে দেখতে পারবেন।",
+    "bot": "টেলিগ্রাম বট: কমান্ড, পোলিং, টোকেন env-এ।",
+    "desktop": "Tkinter GUI আর SQLite ডেটাবেসসহ ডেস্কটপ অ্যাপ।",
+    "game": "চালানো যায় এমন আর্কেড গেম।",
+    "data": "CSV থেকে summary.json আর HTML রিপোর্ট।",
+    "pwa": "ম্যানিফেস্ট, সার্ভিস ওয়ার্কার — অফলাইনেও চলে, হোম স্ক্রিনে বসে।",
+    "tts": "বাংলা লেখা শুনুন — ডিভাইসের bn-BD ভয়েস ব্যবহার করে।",
+    "library": "প্যাকেজ স্ট্রাকচার, টেস্ট আর pyprojectসহ পাইথন লাইব্রেরি।",
+    "encryption": "AES-GCM (সাথে HMAC ফলব্যাক) দিয়ে ফাইল এনক্রিপশন।",
+    "password-manager": "scrypt/PBKDF2 ভল্ট — কোথাও প্লেইনটেক্সট থাকে না।",
+    "monitor": "আপটাইম আর কনটেন্ট-পরিবর্তনের নোটিফিকেশন।",
+    "license-tool": "নিজের প্রোডাক্টের জন্য লাইসেন্স কী তৈরি ও যাচাই।",
+    "scanner": "শুধু আপনার নিজের সাইট স্ক্যান করে — অনুমতি ছাড়া কিছু নয়।",
+    "osint": "DNS/whois — শুধু পাবলিক তথ্য।",
+}
+
+
+def is_bangla(text: str) -> bool:
+    return any("\u0980" <= ch <= "\u09ff" for ch in (text or ""))
+
+
+def label_for(archetype_id: str, bengali: bool) -> str:
+    if bengali:
+        return BANGLA_LABELS.get(archetype_id,
+                                 ARCHETYPES[archetype_id].label)
+    return ARCHETYPES[archetype_id].label
+
+
 ARCHETYPES: dict[str, Archetype] = {a.id: a for a in [
     Archetype("web-app", "Full-stack web app",
               ("web app", "website", "site", "dashboard", "crud", "management",
@@ -343,16 +399,32 @@ def _plural(word: str) -> str:
 
 
 def _title_from(prompt: str, archetype: Archetype) -> str:
+    """A human title: the user's own subject, never just the archetype name."""
     words = re.findall(r"[A-Za-z]{3,}", prompt)
     skip = {"make", "build", "create", "write", "want", "need", "please", "using",
-            "with", "that", "this", "using", "should", "python", "flask", "the"}
-    picked = [w.capitalize() for w in words if w.lower() not in skip][:3]
-    return " ".join(picked) or archetype.label
+            "with", "that", "this", "should", "python", "flask", "the", "and",
+            "for", "app", "application", "software", "tool", "script", "project",
+            "some", "can", "you", "me", "my", "our", "your"}
+    stop = {archetype.label.lower(), archetype.id.replace("-", " ")}
+    picked = [w.capitalize() for w in words
+              if w.lower() not in skip and w.lower() not in stop][:3]
+    if picked and not is_bangla(prompt):
+        return " ".join(picked)
+    if is_bangla(prompt):
+        return BANGLA_LABELS.get(archetype.id, archetype.label)
+    return archetype.label
 
 
 def _slug(title: str) -> str:
+    """ASCII folder name. Bangla titles fall back to a readable transliteration."""
     s = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
-    return (s or "project")[:40]
+    if s:
+        return s[:40]
+    # Bangla (or other non-ASCII) title: keep the archetype word + a short hash
+    # so the folder is still unique and shell-safe.
+    import hashlib
+    digest = hashlib.sha1(title.encode("utf-8")).hexdigest()[:6]
+    return f"project-{digest}"
 
 
 def prepare(prompt: str, name: str | None = None) -> Spec:
@@ -365,14 +437,22 @@ def prepare(prompt: str, name: str | None = None) -> Spec:
         features.add("db")
     if arch.id in ("scraper", "monitor"):
         features.add("scheduler")
+    if name:
+        slug = _slug(name)
+    else:
+        slug = (_slug(title) if not is_bangla(prompt)
+                else _slug(arch.id + "-" + title))
+    if slug.startswith("project-") and not name:
+        slug = f"{arch.id}-{slug}"
     spec = Spec(
         prompt=prompt,
-        name=name or _slug(title + "-" + arch.id)[:40],
+        name=name or slug[:40],
         slug=_slug(name or title),
         title=title,
         archetype=arch,
         features=features,
         entities=_entity_words(prompt),
-        bengali=("bengali" in low or "bangla" in low or "বাংলা" in prompt),
+        bengali=("bengali" in low or "bangla" in low or "বাংলা" in prompt
+                 or is_bangla(prompt)),
     )
     return spec
