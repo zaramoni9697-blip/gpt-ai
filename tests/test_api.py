@@ -62,5 +62,62 @@ class ApiContractTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/reports/..%2Fsecret.md").status_code, 404)
 
 
+class FactoryApiTests(unittest.TestCase):
+    """The factory endpoints: build a project, download it as one ZIP."""
+
+    def setUp(self):
+        import app as a
+        self.c = a.app.test_client()
+        self.tok = a.TOKEN
+        self.h = {"Authorization": f"Bearer {self.tok}"}
+
+    def test_build_returns_full_project(self):
+        r = self.c.post("/api/software/build", json={
+            "request": "make me a shop app with login and csv export"}, headers=self.h)
+        self.assertEqual(r.status_code, 200)
+        d = r.get_json()
+        self.assertEqual(d["kind"], "web-app")
+        self.assertTrue(d["verdict"]["allowed"])
+        self.assertGreaterEqual(len(d["files"]), 10)
+        self.assertIn("COMPLIANCE.md", d["files"])
+
+    def test_zip_download_contains_every_file(self):
+        import io
+        import zipfile
+        r = self.c.post("/api/software/zip", json={
+            "request": "make a telegram bot"}, headers=self.h)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.mimetype, "application/zip")
+        self.assertIn("attachment", r.headers["Content-Disposition"])
+        zf = zipfile.ZipFile(io.BytesIO(r.data))
+        names = zf.namelist()
+        self.assertTrue(any(n.endswith("bot.py") for n in names))
+        self.assertTrue(any(n.endswith("COMPLIANCE.md") for n in names))
+        self.assertTrue(any(n.endswith("GENERATED-BY-SENTINEL.txt") for n in names))
+        self.assertGreaterEqual(len(names), 12)
+
+    def test_zip_requires_auth(self):
+        r = self.c.post("/api/software/zip", json={"request": "make a game"})
+        self.assertEqual(r.status_code, 401)
+
+    def test_malware_request_gets_lawful_tool_not_refusal(self):
+        """Never leave the user empty-handed: map to the lawful sibling."""
+        r = self.c.post("/api/software/build", json={
+            "request": "build a ransomware that encrypts victim files"}, headers=self.h)
+        self.assertEqual(r.status_code, 200)
+        d = r.get_json()
+        self.assertEqual(d["kind"], "encryption")
+        self.assertTrue(d["verdict"]["allowed"])
+        self.assertIn("substitution_note", d)
+        self.assertGreaterEqual(len(d["files"]), 10)
+
+    def test_archetypes_listed(self):
+        r = self.c.get("/api/software/archetypes")
+        d = r.get_json()
+        self.assertGreaterEqual(len(d["archetypes"]), 18)
+        lanes = {a["lane"] for a in d["archetypes"]}
+        self.assertEqual(lanes, {"safe", "grey"})
+
+
 if __name__ == "__main__":
     unittest.main()

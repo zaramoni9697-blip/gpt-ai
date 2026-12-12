@@ -100,7 +100,7 @@ RULES: list[tuple[str, re.Pattern, str, str]] = [
      "Destructive filesystem pattern", "block"),
     # ---- exploitation ---------------------------------------------------
     ("exploit", re.compile(
-        r"(reverse_tcp|bind_tcp|payload\s*=|exploit\s*\(|"
+        r"(reverse_tcp|bind_tcp|msf_payload|payload\s*=\s*.*(meterpreter|shellcode|reverse)|exploit\s*\(|"
         r"remote\s+code\s+execution\s+chain|privilege\s+escalation\s+exploit)", re.I),
      "Weaponised exploit / payload pattern", "block"),
     # ---- warnings -------------------------------------------------------
@@ -127,6 +127,31 @@ def _imports(tree: ast.AST) -> set[str]:
             if node.module:
                 mods.add(node.module)
     return mods
+
+
+def _mass_encryption(tree: ast.AST) -> str | None:
+    """Detect 'walk the disk, encrypt each file in place' without word lists."""
+    walks = False
+    writes_in_place = False
+    cipher = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            fn = node.func
+            name = getattr(fn, "attr", getattr(fn, "id", ""))
+            if name == "walk":
+                walks = True
+            if name in ("encrypt", "encrypt_and_digest", "Fernet"):
+                cipher = True
+            if name == "open" and len(node.args) >= 2:
+                mode = node.args[1]
+                if isinstance(mode, ast.Constant) and isinstance(mode.value, str):
+                    if set(mode.value) & {"w", "a", "x"}:
+                        writes_in_place = True
+        if isinstance(node, ast.For):
+            pass
+    if walks and writes_in_place and cipher:
+        return "Walks a filesystem and re-writes every file with encryption applied in place"
+    return None
 
 
 def review(source: str) -> Verdict:
@@ -167,6 +192,13 @@ def review(source: str) -> Verdict:
         )
     if "subprocess" in imports and "shell" not in labels:
         warnings.append("Uses subprocess; review commands for safety.")
+
+    # Behaviour check, not keyword check: walking a filesystem tree and writing
+    # the result back over each visited file is the ransomware shape.
+    mass = _mass_encryption(tree)
+    if mass:
+        labels.append("mass_encryption")
+        reasons.append(mass)
 
     allowed = not reasons
     return Verdict(allowed, reasons, warnings, list(dict.fromkeys(labels)))

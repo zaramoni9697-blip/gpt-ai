@@ -19,6 +19,8 @@ import re
 import requests
 
 from . import software, templates
+from .factory import compliance_for
+from . import factory_build as factory_build_mod
 from .config import GROQ_API_KEY, GROQ_MODEL, GROQ_URL, llm_configured
 from .policy import review
 from .scope import Scope, ScopeError
@@ -224,18 +226,56 @@ def _needs_authorisation_reply(scope: Scope, host: str | None) -> str:
 
 SOFTWARE_TRIGGERS = (
     "app", "application", "software", "website", "site", "bot", "dashboard", "tool",
-    "script", "api", "backend", "automation", "scraper", "pwa", "calculator",
+    "script", "api", "backend", "automation", "scraper", "pwa", "calculator", "game",
+    "cli", "library", "package", "encryption", "encrypt", "password manager", "vault",
+    "license", "licence", "keygen", "monitor", "pipeline", "desktop", "gui",
     "অ্যাপ", "সফটওয়্যার", "ওয়েবসাইট", "বট", "স্ক্রিপ্ট", "তৈরি", "বানাও", "বানিয়ে",
+    "গেম", "টুল", "ম্যানেজার",
+     "make me", "build me", "create me", "write me", "i need", "i want", "can you make",
+    "can you build", "help me make", "help me build", "generate",
 )
+
+
+LEGAL_WORRY = (
+    "is it legal", "illegal", "law", "legal", "ami korte parbo", "allowed",
+    "will i go to jail", "jail", "police", "case", "crime", "permission",
+    "আইনি", "বেআইনি", "অবৈধ", "জেল", "আইন", "অনুমতি", "গ্রেপ্তার",
+)
+
+
+def _legal_worry(low: str) -> bool:
+    return any(w in low for w in LEGAL_WORRY)
+
+
+def _legal_worry_reply(text: str) -> str:
+    return (
+        "Straight answer: **Sentinel will build it.** Whether a feature *feels* illegal "
+        "and whether it *is* illegal are different questions, and I don't play judge "
+        "on ordinary software.\n\n"
+        "What actually decides legality:\n\n"
+        "| Question | Decides it |\n|---|---|\n"
+        "| Do you own or have written permission for the target? | yes → lawful testing |\n"
+        "| Does the site's Terms of Service allow automation/scraping? | no → breach of contract |\n"
+        "| Are you handling other people's personal data? | yes → GDPR/DPDP duties |\n"
+        "| Is it your own product/base? (licence keys, scanners, vaults) | yes → normal software |\n\n"
+        "Every project I generate now ships a **COMPLIANCE.md** with the exact checklist "
+        "for its lane — grey-area tools (scrapers, scanners, automation) are built, not "
+        "blocked, with the questions a lawyer would ask.\n\n"
+        "**Tell me what to build** and I'll generate it with the checklist attached. "
+        "The only line I hold: malware (ransomware, stealers, phishing kits, DDoS)."
+    )
 
 
 def _wants_software(low: str) -> bool:
     """True for build-a-thing requests, but not for recon questions."""
     if any(k in low for k in SOFTWARE_TRIGGERS):
-        # Security tooling scripts belong to the Python lab, not the project builder.
-        sec_words = ("tls", "ssl", "cert", "header", "port", "dns", "xss", "scan",
-                     "log", "secret", "hash", "password", "recon", "audit", "scope guard")
-        if any(w in low for w in sec_words):
+        # A *template* script for our own tools goes to the Python lab, but a
+        # full project request (scanner/osint/licence/etc.) belongs to the factory.
+        template_words = ("tls inspector", "tls", "ssl", "cert", "header", "port scan",
+                          "xss", "log parser", "secret scanner", "hash", "scope guard")
+        project_verbs = ("app", "application", "software", "website", "platform",
+                         "system", "project", "manager", "service", "dashboard")
+        if any(w in low for w in template_words) and not any(v in low for v in project_verbs):
             return False
         # Recon vocabulary wins: "TLS audit for example.com" is not a build request.
         recon_words = ("audit", "scan", "header", "dns", "cert", "xss", "crawl link")
@@ -254,25 +294,35 @@ def chat_offline(message: str, scope: Scope) -> dict:
         if re.search(pattern, low):
             return {"mode": "offline", "reply": _refusal(kind), "tool_trace": []}
 
+    # Compliance / fear-of-legality questions get a straight answer, then a build.
+    if _legal_worry(low):
+        return {"mode": "offline", "reply": _legal_worry_reply(text), "tool_trace": []}
+
     # Software project requests: "make me a web app / bot / PWA / scraper…"
     if _wants_software(low):
-        project = software.build(text)
-        verdict = software.validate(project)
-        listing = "\n".join(f"- `{p}`" for p in sorted(project.files))
+        result = factory_build_mod.build(text)
+        verdict = result["verdict"]
+        listing = "\n".join(f"- `{k}`" for k in sorted(result["files"]))
+        comp = compliance_for(text, result["kind"])
+        lane_note = {
+            "safe": "Ordinary software — no special rules.",
+            "grey": "**Legal in most places, rules apply** — read COMPLIANCE.md before shipping.",
+        }[comp["lane"]]
         reply = (
-            f"Building it now — **{project.name}** ({software.KINDS[project.kind]['label']}).\n\n"
-            f"{project.description}\n\n"
-            f"**Files generated ({len(project.files)}):**\n{listing}\n\n"
-            f"**Run:** `{project.run}`\n\n"
+            f"Built it — **{result['title']}** ({result['kind_label']}).\n\n"
+            f"{result['description']}\n\n"
+            f"**{len(result['files'])} files:**\n{listing}\n\n"
+            f"**Run:** `{result['run']}`\n\n"
+            f"**Legal lane:** {lane_note}\n\n"
             f"Policy review: **{'passed' if verdict['allowed'] else 'blocked'}**"
             + (f" · {len(verdict['warnings'])} warning(s)" if verdict["warnings"] else "")
-            + ". Open **Projects** to create it in the workspace, download the ZIP, or push it "
-            "to GitHub. Want another feature? Just say it — I'll extend the project."
+            + ".\n\nPress **Download ZIP** to get the whole project, or **Create project** to "
+            "keep it in the workspace. Want more features? Say it — I'll extend it."
         )
         return {
             "mode": "offline",
             "reply": reply,
-            "suggested_project": project.to_dict(),
+            "suggested_project": result,
             "project_verdict": verdict,
             "tool_trace": [],
         }

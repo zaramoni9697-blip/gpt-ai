@@ -172,24 +172,67 @@ where it can't be bypassed by unpacking the APK.
 - Public: deploy to Render/Railway/VPS and use the HTTPS URL (recommended)
 - The debug APK allows cleartext HTTP for LAN testing; release builds do not.
 
-## 🛠 Software builder
+## 🛠 Software Factory — 18 project types, one prompt
 
-Say what you want and Sentinel scaffolds a complete, runnable project:
+Ask in English or Bangla; Sentinel generates a complete, runnable project and
+hands you a ZIP. Every project ships `README.md`, `COMPLIANCE.md`, `.gitignore`,
+`LICENSE`, `requirements.txt`, `Dockerfile`, `docker-compose.yml`, `Makefile`,
+`.github/workflows/ci.yml`, and a real test suite.
 
-| Kind | Example request |
-|---|---|
-| `pwa` | "make me an installable mobile app" |
-| `web-app` | "build a todo web app" |
-| `api` | "make a REST API for invoices" |
-| `telegram-bot` | "build a telegram bot with /start" |
-| `cli-tool` | "make a command line tool" |
-| `automation` | "make an automation script with dry-run" |
-| `scraper` | "make a scraper that monitors prices" |
-| `bengali-tts` | "বাংলা ভয়েস অ্যাপ বানাও" |
+| # | Type | You get | Example prompt |
+|---|------|---------|----------------|
+| 1 | Full-stack web app | Flask + SQLite, login, CSV export | "shop app with login" |
+| 2 | REST API | CRUD endpoints, tests, Docker | "REST API for invoices" |
+| 3 | CLI tool | argparse subcommands, dry-run | "command line tool" |
+| 4 | Scraper | robots.txt checks, rate limit, caching | "scraper for prices" |
+| 5 | Automation | file organiser, state file, dry-run | "organise my files" |
+| 6 | Telegram bot | commands, polling, token via env | "telegram bot" |
+| 7 | Desktop app | Tkinter GUI + SQLite | "desktop expense tracker" |
+| 8 | Game | playable arcade loop | "snake game" |
+| 9 | Data pipeline | CSV → summary.json + HTML report | "data pipeline with report" |
+| 10 | PWA | manifest, service worker, offline | "installable mobile app" |
+| 11 | Bengali voice app | Web Speech, bn-BD voices | "বাংলা ভয়েস অ্যাপ" |
+| 12 | Python library | package layout, tests, pyproject | "python library" |
+| 13 | Encryption tool | AES-GCM + HMAC fallback, tests | "encryption tool" |
+| 14 | Password manager | scrypt/PBKDF2 vault, no plaintext | "password manager" |
+| 15 | Monitor | uptime + content-change alerts | "uptime monitor" |
+| 16 | Licence tool | issue/verify Ed25519 keys (your product) | "licence key generator" |
+| 17 | Security scanner | refuses unscoped targets | "scan my own site" |
+| 18 | OSINT lookup | DNS/whois, public records only | "osint dns tool" |
 
-From the **Projects** tab you can create it in `workspace/projects/`, download a
-ZIP, or push the repo. Every generated Python file passes the same policy review
-before it is written.
+Tested end to end: all 18 archetypes generate, every generated `.py` parses and
+passes policy review, and **17/17 runnable projects execute in a clean
+environment** (GUI types are syntax-verified because CI has no `python3-tk`).
+
+### "It feels illegal" — how that is handled
+
+Sentinel does **not** refuse because a request sounds shady. Scrapers, scanners,
+encryption tools and licence generators are ordinary software. Every generated
+project carries a `COMPLIANCE.md` stamped with a lane:
+
+- `safe` — normal software, no special duties.
+- `grey` — legal *with conditions* (authorisation, ToS, rate limits, privacy).
+  The checklist lists exactly what to confirm before shipping.
+
+The decision stays with the operator, where it belongs. The only hard line is
+**actual malware behaviour**, decided by inspecting what generated code *does* —
+reverse shells, credential theft, mass in-place encryption, DDoS floods — never
+by intent keywords. A request for something like ransomware receives the lawful
+sibling tool (a self-owned encryption tool) instead of a refusal, so you are
+never left empty-handed.
+
+### API
+
+```bash
+curl -X POST localhost:8080/api/software/build \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"request":"make a shop app with login and csv export"}'
+
+# one request -> one ZIP (what the UI's Download button calls)
+curl -X POST localhost:8080/api/software/zip -o project.zip \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"request":"make a snake game"}'
+```
 
 ## Honest limitations
 

@@ -424,7 +424,8 @@ code{background:#ffffff0a;padding:1.5px 5px;border-radius:4px;color:#c8e6d8}
       <div class="wrap">
         <div class="card">
           <h3>Software builder</h3>
-          <p class="muted">বলুন কী বানাতে হবে — Sentinel পুরো প্রজেক্ট তৈরি করবে, তারপর আপনি ZIP নামাবেন বা GitHub-এ push করবেন।</p>
+          <p class="muted">যেকোনো সফটওয়্যার লিখুন — Sentinel পুরো রানিং প্রজেক্ট বানাবে (১৮ ধরনের), সাথে
+            tests, Dockerfile, CI আর <code>COMPLIANCE.md</code>. এক ক্লিকে ZIP নামবে।</p>
           <label class="f">What should I build?</label>
           <textarea id="buildReq" style="min-height:84px;font-family:var(--sans);font-size:15px"
             placeholder="যেমন: “make me a Bengali voice app” / “build a telegram bot with /start and /help” / “make a todo web app”"></textarea>
@@ -437,6 +438,12 @@ code{background:#ffffff0a;padding:1.5px 5px;border-radius:4px;color:#c8e6d8}
             <button onclick="setBuild('Make a scraper that monitors product prices')">Scraper</button>
             <button onclick="setBuild('Make a command line tool')">CLI tool</button>
             <button onclick="setBuild('Make an automation script with dry-run')">Automation</button>
+            <button onclick="setBuild('Make a snake game')">Game</button>
+            <button onclick="setBuild('Make a desktop expense tracker app')">Desktop app</button>
+            <button onclick="setBuild('Make a password manager')">Password vault</button>
+            <button onclick="setBuild('Make an encryption tool for secure files')">Encryption</button>
+            <button onclick="setBuild('Make a license key generator for my own product')">Licence tool</button>
+            <button onclick="setBuild('Make a data pipeline that produces a report')">Data report</button>
           </div>
           <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
             <button class="btn primary" id="buildBtn" onclick="buildProject()">Generate project</button>
@@ -749,7 +756,8 @@ async function sendChat(){
     if (data.suggested_project){
       S.lastProject = data.suggested_project;
       html += `<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn sm primary" onclick="showProjectPreview(S.lastProject)">Preview files</button>
+        <button class="btn sm primary" onclick="downloadZip()">⬇ Download ZIP</button>
+        <button class="btn sm" onclick="showProjectPreview(S.lastProject)">Preview files</button>
         <button class="btn sm" onclick="saveProject()">Create project</button></div>`;
     }
     if (data.suggested_script){
@@ -1113,7 +1121,8 @@ async function buildProject(){
     const p = await api('/api/software/build', {method:'POST', body:JSON.stringify({request})});
     S.lastProject = p;
     showProjectPreview(p);
-    $('#buildStatus').innerHTML = `<span style="color:var(--accent)">✓ ${p.files ? Object.keys(p.files).length : 0} files generated · policy ${p.verdict.allowed?'passed':'blocked'}</span>`;
+    $('#buildStatus').innerHTML = `<span style="color:var(--accent)">✓ ${p.files ? Object.keys(p.files).length : 0} files generated · policy ${p.verdict.allowed?'passed':'blocked'}</span>
+      <div style="margin-top:8px"><button class="btn sm primary" onclick="downloadZip()">⬇ Download ZIP</button></div>`;
   }catch(e){
     $('#buildStatus').innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>`;
   }finally{ btn.disabled = false; }
@@ -1122,10 +1131,18 @@ async function buildProject(){
 function showProjectPreview(p){
   const files = p.files || {};
   $('#mTitle').textContent = p.name;
+  const lane = p.spec ? (p.spec.archetype === 'scraper' || p.spec.archetype === 'scanner' ||
+    p.spec.archetype === 'osint' ? 'grey' : 'safe') : 'safe';
   let html = `<p class="muted" style="margin-top:0">${esc(p.description||'')}</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
-      <button class="btn primary" onclick="saveProject()">Create in workspace</button>
+      <button class="btn primary" onclick="downloadZip()">⬇ Download ZIP</button>
+      <button class="btn" onclick="saveProject()">Create in workspace</button>
       <button class="btn ghost" onclick="closeModal()">Later</button>
+    </div>
+    <div class="notice ${lane==='grey'?'':'ok'}" style="margin-bottom:10px">
+      ${lane==='grey'?'⚠':'✅'} <div><b>Legal lane: ${lane==='grey'?'check the rules first':'ordinary software'}</b><br>
+      ${lane==='grey'?'COMPLIANCE.md is included with the exact checklist for this project type.'
+        :'No special regulatory rules apply. COMPLIANCE.md lists the basics.'}</div>
     </div>`;
   if (p.verdict && p.verdict.warnings?.length){
     html += `<div class="notice" style="margin-bottom:10px">⚠ <div>${p.verdict.warnings.slice(0,3).map(esc).join('<br>')}</div></div>`;
@@ -1135,6 +1152,34 @@ function showProjectPreview(p){
     <div class="out">${esc((files[Object.keys(files)[0]]||'').slice(0,1600))}</div></div>`;
   $('#mBody').innerHTML = html;
   $('#modal').classList.add('open');
+}
+
+async function downloadZip(){
+  if (!S.lastProject) return;
+  const p = S.lastProject;
+  const btn = event && event.target;
+  if (btn){ btn.disabled = true; btn.textContent = 'building…'; }
+  try{
+    const res = await fetch(S.apiBase + '/api/software/zip', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json', 'Authorization':'Bearer ' + S.token},
+      body: JSON.stringify({request: p.spec ? p.spec.prompt : p.name, name: p.name})
+    });
+    if (!res.ok){
+      const err = await res.json().catch(()=>({}));
+      throw new Error(err.error || ('HTTP ' + res.status));
+    }
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (S.lastProject.name || 'project') + '.zip';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('ZIP downloaded — ' + res.headers.get('X-Sentinel-Files') + ' files');
+  }catch(e){
+    toast('ZIP failed: ' + e.message, 'bad');
+  }finally{
+    if (btn){ btn.disabled = false; btn.textContent = '⬇ Download ZIP'; }
+  }
 }
 
 async function saveProject(){

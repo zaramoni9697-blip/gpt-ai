@@ -35,6 +35,8 @@ from flask import Flask, jsonify, request, send_from_directory, Response
 from flask_cors import CORS
 
 from sentinel import audit, software, speech, templates
+from sentinel import factory_build
+from sentinel import factory as factory_mod
 from sentinel.assistant import chat
 from sentinel.config import (AUTO_LOGIN, PROJECTS_DIR, REPORTS_DIR, SCRIPTS_DIR, STATIC_DIR,
                              audit_token, ensure_dirs, llm_configured)
@@ -397,19 +399,60 @@ def api_software_kinds():
 @app.route("/api/software/build", methods=["POST"])
 @requires_auth
 def api_software_build():
+    """Generate a complete project from any request."""
     data = request.get_json(silent=True) or {}
-    text = str(data.get("request", ""))[:800]
+    text = str(data.get("request", ""))[:2000]
+    if not text.strip():
+        return jsonify({"error": "Describe the software you want — any language."}), 400
+    name = str(data.get("name", "")).strip() or None
+
+    result = factory_build.build(text, name)
+    audit.log_run(tool="software.build", target=result["name"],
+                  params={"kind": result["kind"], "files": len(result["files"])},
+                  ok=result["verdict"]["allowed"], summary=text[:200])
+    return jsonify(result)
+
+
+@app.route("/api/software/zip", methods=["POST"])
+@requires_auth
+def api_software_zip():
+    """Build and return a ZIP in one request — no workspace write needed."""
+    import io
+    import zipfile
+
+    data = request.get_json(silent=True) or {}
+    text = str(data.get("request", ""))[:2000]
     if not text.strip():
         return jsonify({"error": "Describe the software you want."}), 400
-    name = str(data.get("name", "")).strip() or None
-    project = software.build(text, name)
-    verdict = software.validate(project)
-    audit.log_run(tool="software.build", target=project.name,
-                  params={"kind": project.kind, "files": len(project.files)},
-                  ok=verdict["allowed"], summary=text[:180])
-    payload = project.to_dict()
-    payload["verdict"] = verdict
-    return jsonify(payload)
+    result = factory_build.build(text, str(data.get("name", "")).strip() or None)
+    if not result["verdict"]["allowed"]:
+        return jsonify({"error": "Generated project failed policy review.",
+                        "verdict": result["verdict"]}), 422
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for rel, content in result["files"].items():
+            zf.writestr(f"{result['name']}/{rel}", content)
+        zf.writestr(f"{result['name']}/GENERATED-BY-SENTINEL.txt",
+                    f"Request: {text}\nKind: {result['kind_label']}\n"
+                    f"Files: {len(result['files'])}\nRun: {result['run']}\n")
+    buf.seek(0)
+    audit.log_run(tool="software.zip", target=result["name"],
+                  params={"files": len(result["files"])}, ok=True, summary=text[:200])
+    return Response(buf.read(), mimetype="application/zip",
+                    headers={"Content-Disposition":
+                             f"attachment; filename={result['name']}.zip",
+                             "X-Sentinel-Files": str(len(result["files"]))})
+
+
+@app.route("/api/software/archetypes", methods=["GET"])
+def api_archetypes():
+    out = []
+    for a in factory_mod.ARCHETYPES.values():
+        comp = factory_mod.COMPLIANCE.get(a.id, factory_mod.DEFAULT_COMPLIANCE)
+        out.append({"id": a.id, "label": a.label, "description": a.description,
+                    "lane": comp["lane"], "run": a.run})
+    return jsonify({"archetypes": out})
 
 
 @app.route("/api/projects", methods=["GET"])

@@ -596,10 +596,11 @@ BUILDERS = {
 
 
 def build(request_text: str, name: str | None = None) -> Project:
-    kind = detect_kind(request_text)
-    project_name = name or _short_name(request_text, kind)
-    project = BUILDERS[kind](project_name)
-    return project
+    """Legacy wrapper — the full factory handles everything now."""
+    from .factory_build import build as factory_build
+    r = factory_build(request_text, name)
+    return Project(name=r["name"], kind=r["kind"], description=r["description"],
+                   files=r["files"], run=r["run"])
 
 
 def _short_name(text: str, kind: str) -> str:
