@@ -80,6 +80,17 @@ top bar and paste it. Without the token every mutating endpoint returns `401`.
 | `hash_text` | local | MD5/SHA-1/SHA-256/SHA-512 |
 | `diff_scan` | local | Config diff with risky-addition detection |
 
+## API additions
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/software/build` | Generate a project from a natural-language request |
+| `GET/POST /api/projects` | List / create projects in the workspace |
+| `GET /api/projects/<name>.zip` | Download a project as a ZIP |
+| `POST /api/tts` | Bengali neural speech (device voice is the client fallback) |
+| `GET /manifest.webmanifest` | PWA manifest |
+| `GET /sw.js` | Offline service worker |
+
 Each finding carries a severity, evidence and a remediation mapped to
 OWASP/PTES/NIST/CIS.
 
@@ -127,6 +138,58 @@ list; anything else raises `PermissionError` and is logged to the run's
 `guard.log`.
 
 ---
+
+## 📱 Phone / Android APK
+
+Sentinel is a **PWA** (installable web app) *and* ships a native Android wrapper.
+
+### Fastest: install as an app from the browser
+
+1. Open your Sentinel URL in Chrome on the phone.
+2. Menu (⋮) → **Add to Home screen** (an in-app banner also prompts you).
+3. Launches full-screen, works offline for the shell, tag-along 🔊 button reads
+   answers aloud in Bengali.
+
+### APK from GitHub (no Android Studio)
+
+`.github/workflows/build-apk.yml` builds a debug APK on GitHub's runners:
+
+1. Repo → **Actions** → **Build Android APK** → **Run workflow**.
+2. Download the artifact **sentinel-debug-apk** → unzip → `app-debug.apk`.
+3. Copy to your phone and install (allow *Install unknown apps* for the file manager).
+
+Tagging a version (`git tag v1.0.0 && git push --tags`) also attaches the APK to
+the GitHub Release automatically.
+
+The APK is a Capacitor native shell (`mobile/www/`, `capacitor.config.json`,
+`android/`). On first launch it asks for your Sentinel server URL, saves it, and
+loads the console — one codebase, and the scope/guard logic stays on the server
+where it can't be bypassed by unpacking the APK.
+
+### Backend options for the phone
+
+- Same Wi-Fi as your laptop: `http://192.168.x.x:8080`
+- Public: deploy to Render/Railway/VPS and use the HTTPS URL (recommended)
+- The debug APK allows cleartext HTTP for LAN testing; release builds do not.
+
+## 🛠 Software builder
+
+Say what you want and Sentinel scaffolds a complete, runnable project:
+
+| Kind | Example request |
+|---|---|
+| `pwa` | "make me an installable mobile app" |
+| `web-app` | "build a todo web app" |
+| `api` | "make a REST API for invoices" |
+| `telegram-bot` | "build a telegram bot with /start" |
+| `cli-tool` | "make a command line tool" |
+| `automation` | "make an automation script with dry-run" |
+| `scraper` | "make a scraper that monitors prices" |
+| `bengali-tts` | "বাংলা ভয়েস অ্যাপ বানাও" |
+
+From the **Projects** tab you can create it in `workspace/projects/`, download a
+ZIP, or push the repo. Every generated Python file passes the same policy review
+before it is written.
 
 ## Honest limitations
 

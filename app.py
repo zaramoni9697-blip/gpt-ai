@@ -33,9 +33,9 @@ from functools import wraps
 from flask import Flask, jsonify, request, send_from_directory, Response
 from flask_cors import CORS
 
-from sentinel import audit, templates
+from sentinel import audit, software, speech, templates
 from sentinel.assistant import chat
-from sentinel.config import (AUTO_LOGIN, REPORTS_DIR, SCRIPTS_DIR, STATIC_DIR,
+from sentinel.config import (AUTO_LOGIN, PROJECTS_DIR, REPORTS_DIR, SCRIPTS_DIR, STATIC_DIR,
                              audit_token, ensure_dirs, llm_configured)
 from sentinel.envcheck import probe as env_probe
 from sentinel.policy import review
@@ -86,6 +86,63 @@ def index():
 @app.route("/favicon.ico")
 def favicon():
     return Response(status=204)
+
+
+# --------------------------------------------------------------------------- #
+# Mobile PWA: manifest + service worker so the console installs to a phone
+# --------------------------------------------------------------------------- #
+MANIFEST = {
+    "name": "Sentinel — Ethical Hacking Assistant",
+    "short_name": "Sentinel",
+    "description": "Scope-gated security assessment console with software builder.",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "orientation": "any",
+    "background_color": "#0b0f14",
+    "theme_color": "#0b0f14",
+    "categories": ["security", "productivity", "developer"],
+    "icons": [
+        {"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+        {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+        {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+    ],
+}
+
+SERVICE_WORKER = """const CACHE = 'sentinel-v1';
+const SHELL = ['/', '/static/icon-192.png'];
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys =>
+    Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET' || e.request.url.includes('/api/')) return;
+  e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(res => {
+    const copy = res.clone();
+    caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
+    return res;
+  }).catch(() => caches.match('/'))));
+});
+"""
+
+
+@app.route("/manifest.webmanifest")
+def manifest():
+    resp = jsonify(MANIFEST)
+    resp.headers["Content-Type"] = "application/manifest+json"
+    resp.headers["Cache-Control"] = "public, max-age=3600"
+    return resp
+
+
+@app.route("/sw.js")
+def service_worker():
+    resp = Response(SERVICE_WORKER, mimetype="application/javascript")
+    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["Service-Worker-Allowed"] = "/"
+    return resp
 
 
 # --------------------------------------------------------------------------- #
@@ -312,6 +369,143 @@ def api_scripts_run():
                   params={"bytes": len(source)}, ok=result.ok,
                   summary=(result.stdout or result.stderr)[:200], duration_ms=result.duration_ms)
     return jsonify({"result": result.to_dict(), "verdict": verdict.to_dict()})
+
+
+# --------------------------------------------------------------------------- #
+# Software builder
+# --------------------------------------------------------------------------- #
+@app.route("/api/software/kinds", methods=["GET"])
+def api_software_kinds():
+    return jsonify({"kinds": software.public_kinds()})
+
+
+@app.route("/api/software/build", methods=["POST"])
+@requires_auth
+def api_software_build():
+    data = request.get_json(silent=True) or {}
+    text = str(data.get("request", ""))[:800]
+    if not text.strip():
+        return jsonify({"error": "Describe the software you want."}), 400
+    name = str(data.get("name", "")).strip() or None
+    project = software.build(text, name)
+    verdict = software.validate(project)
+    audit.log_run(tool="software.build", target=project.name,
+                  params={"kind": project.kind, "files": len(project.files)},
+                  ok=verdict["allowed"], summary=text[:180])
+    payload = project.to_dict()
+    payload["verdict"] = verdict
+    return jsonify(payload)
+
+
+@app.route("/api/projects", methods=["GET"])
+def api_projects_list():
+    ensure_dirs()
+    out = []
+    for d in sorted(PROJECTS_DIR.glob("*"), reverse=True):
+        if not d.is_dir():
+            continue
+        files = [p for p in d.rglob("*") if p.is_file()]
+        out.append({"name": d.name, "files": len(files),
+                    "bytes": sum(p.stat().st_size for p in files),
+                    "modified": d.stat().st_mtime})
+    return jsonify({"projects": out})
+
+
+@app.route("/api/projects", methods=["POST"])
+@requires_auth
+def api_projects_create():
+    ensure_dirs()
+    data = request.get_json(silent=True) or {}
+    files = data.get("files") or {}
+    name = re.sub(r"[^A-Za-z0-9._-]", "-", str(data.get("name", "project")))[:60] or "project"
+    if not isinstance(files, dict) or not files:
+        return jsonify({"error": "No files supplied."}), 400
+    if len(files) > 60:
+        return jsonify({"error": "Too many files (max 60)."}), 400
+
+    # Re-validate server-side; never trust the client.
+    project = software.Project(name=name, kind=str(data.get("kind", "custom")),
+                               description=str(data.get("description", "")), files=files)
+    verdict = software.validate(project)
+    if not verdict["allowed"]:
+        return jsonify({"error": "Project rejected by policy.", "verdict": verdict}), 422
+
+    root = PROJECTS_DIR / name
+    written = 0
+    for rel, content in files.items():
+        rel = str(rel).replace("\\", "/").lstrip("/")
+        parts = rel.split("/")
+        # Allow top-level dotfiles we generate (.env.example, .gitignore) but never
+        # path segments like ".." or nested hidden dirs (.git/, .ssh/).
+        if not rel or ".." in parts or any(p.startswith(".") and p not in
+                                           (".env.example", ".gitignore", ".env.sample") for p in parts):
+            continue
+        dest = root / rel
+        try:
+            dest.resolve().relative_to(root.resolve())
+        except ValueError:
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(str(content), encoding="utf-8")
+        written += 1
+    audit.log_run(tool="project.create", target=name, params={"files": written},
+                  ok=True, summary=f"{written} files written")
+    return jsonify({"ok": True, "name": name, "files": written})
+
+
+@app.route("/api/projects/<name>.zip", methods=["GET"])
+def api_project_zip(name: str):
+    import io
+    import zipfile
+    if not re.match(r"^[A-Za-z0-9._-]{1,60}$", name):
+        return jsonify({"error": "Bad name."}), 400
+    root = PROJECTS_DIR / name
+    if not root.is_dir():
+        return jsonify({"error": "Not found."}), 404
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for p in root.rglob("*"):
+            if p.is_file():
+                zf.write(p, p.relative_to(root).as_posix())
+    buf.seek(0)
+    return Response(buf.read(), mimetype="application/zip",
+                    headers={"Content-Disposition": f"attachment; filename={name}.zip"})
+
+
+@app.route("/api/projects/<name>/<path:relpath>", methods=["GET"])
+def api_project_file(name: str, relpath: str):
+    if not re.match(r"^[A-Za-z0-9._-]{1,60}$", name) or ".." in relpath:
+        return jsonify({"error": "Bad path."}), 400
+    root = (PROJECTS_DIR / name).resolve()
+    target = (root / relpath).resolve()
+    try:
+        target.relative_to(root)
+    except ValueError:
+        return jsonify({"error": "Bad path."}), 400
+    if not target.is_file():
+        return jsonify({"error": "Not found."}), 404
+    return jsonify({"path": relpath, "content": target.read_text(encoding="utf-8", errors="replace")})
+
+
+# --------------------------------------------------------------------------- #
+# Bengali speech
+# --------------------------------------------------------------------------- #
+@app.route("/api/tts", methods=["POST"])
+def api_tts():
+    data = request.get_json(silent=True) or {}
+    text = str(data.get("text", ""))[:1500]
+    audio, meta = speech.speak(text)
+    if audio is None:
+        return jsonify({"available": False, "reason": meta}), 503
+    return Response(audio, mimetype="audio/mpeg",
+                    headers={"Cache-Control": "public, max-age=86400", "X-Voice": meta})
+
+
+@app.route("/api/tts/status", methods=["GET"])
+def api_tts_status():
+    return jsonify({"available": speech.available(),
+                    "provider": "edge-neural" if speech.available() else None,
+                    "voice_fallback": "device SpeechSynthesis"})
 
 
 @app.route("/api/runs", methods=["GET"])

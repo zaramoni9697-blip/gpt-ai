@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WORKSPACE = Path(os.environ.get("SENTINEL_WORKSPACE", ROOT / "workspace"))
 SCRIPTS_DIR = WORKSPACE / "scripts"
 REPORTS_DIR = WORKSPACE / "reports"
+PROJECTS_DIR = WORKSPACE / "projects"
 SCOPE_FILE = WORKSPACE / "scope.json"
 RUNS_LOG = WORKSPACE / "runs.jsonl"
 
@@ -35,7 +36,7 @@ AUTO_LOGIN = os.environ.get("SENTINEL_AUTO_LOGIN", "0").strip() == "1"
 
 
 def ensure_dirs() -> None:
-    for d in (WORKSPACE, SCRIPTS_DIR, REPORTS_DIR):
+    for d in (WORKSPACE, SCRIPTS_DIR, REPORTS_DIR, PROJECTS_DIR):
         d.mkdir(parents=True, exist_ok=True)
 
 

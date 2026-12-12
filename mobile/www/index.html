@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<title>Sentinel</title>
+<style>
+:root{--bg:#0b0f14;--panel:#111820;--line:#1e2833;--text:#dbe6f0;--muted:#7d8fa3;--accent:#3ddc97}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Hind Siliguri',sans-serif}
+#setup{height:100%;display:flex;flex-direction:column;justify-content:center;
+  padding:28px 22px calc(28px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto}
+.logo{width:64px;height:64px;border-radius:18px;background:linear-gradient(140deg,#3ddc97,#1f7d59);
+  display:grid;place-items:center;font-size:32px;font-weight:900;color:#04120c;margin-bottom:22px}
+h1{font-size:22px;margin:0 0 6px}
+p.sub{color:var(--muted);font-size:13.5px;line-height:1.55;margin:0 0 26px}
+label{display:block;font-size:11.5px;letter-spacing:.4px;color:var(--muted);margin:0 0 7px}
+input{width:100%;background:#0a0f14;border:1px solid var(--line);border-radius:12px;color:var(--text);
+  padding:14px;font-size:16px;outline:none}
+input:focus{border-color:#1f7d59;box-shadow:0 0 0 3px #3ddc9715}
+button{width:100%;margin-top:14px;padding:15px;border:none;border-radius:12px;background:var(--accent);
+  color:#04120c;font-size:15.5px;font-weight:700;font-family:inherit}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--muted);font-weight:500}
+button:disabled{opacity:.5}
+#err{color:#ff5c6c;font-size:12.5px;margin-top:10px;min-height:18px}
+.remember{display:flex;gap:9px;align-items:center;margin-top:16px;font-size:12.5px;color:var(--muted)}
+.remember input{width:auto;accent-color:var(--accent)}
+.tip{margin-top:26px;padding:13px 15px;border:1px solid #3ddc9733;background:#3ddc970a;
+  border-radius:11px;font-size:12px;color:#a6e6c9;line-height:1.6}
+.tip b{color:var(--text)}
+#frame{position:fixed;inset:0;border:0;width:100%;height:100%;display:none;background:var(--bg)}
+#loader{position:fixed;inset:0;display:none;place-items:center;background:var(--bg);z-index:10}
+.spin{width:34px;height:34px;border:3px solid #ffffff22;border-top-color:var(--accent);
+  border-radius:50%;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<div id="setup">
+  <div class="logo">S</div>
+  <h1>Sentinel</h1>
+  <p class="sub">এথিক্যাল হ্যাকিং অ্যাসিস্ট্যান্ট। প্রথমে আপনার Sentinel সার্ভারের ঠিকানা দিন — এরপর অ্যাপটি চিরকাল সেই সার্ভারের সাথে যুক্ত থাকবে।</p>
+
+  <label>Server URL</label>
+  <input id="url" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"
+         placeholder="https://sentinel.example.com">
+  <div class="remember"><input type="checkbox" id="save" checked><label for="save" style="margin:0">এই ডিভাইসে ঠিকানা মনে রাখুন</label></div>
+
+  <button id="connect" onclick="connect()">Connect →</button>
+  <button class="ghost" onclick="demo()">Skip (this phone's demo)</button>
+  <div id="err"></div>
+
+  <div class="tip">
+    <b>কোথায় সার্ভার পাবেন?</b><br>
+    • নিজের কম্পিউটারে: <code>http://192.168.x.x:8080</code><br>
+    • অনলাইনে: Render/Railway-তে deploy করা আপনার URL<br>
+    • টেস্ট করতে চাইলে উপরের “Skip” চাপুন
+  </div>
+</div>
+
+<div id="loader"><div class="spin"></div></div>
+<iframe id="frame" title="Sentinel console" allow="microphone; clipboard-write"></iframe>
+
+<script>
+const KEY = 'sentinel_server_url';
+const $ = id => document.getElementById(id);
+
+function normalise(raw){
+  let u = (raw || '').trim();
+  if (!u) return '';
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  return u.replace(/\/+$/, '');
+}
+
+async function probe(base){
+  // The console exposes /api/status; a successful JSON response means this is Sentinel.
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try{
+    const res = await fetch(base + '/api/status', {signal: ctrl.signal, headers:{'Accept':'application/json'}});
+    if (!res.ok) throw new Error('Server replied ' + res.status);
+    const data = await res.json();
+    if (typeof data.scope_count !== 'number') throw new Error('Not a Sentinel server');
+    return data;
+  } finally { clearTimeout(timer); }
+}
+
+async function connect(urlOverride){
+  const base = normalise(urlOverride || $('url').value);
+  $('err').textContent = '';
+  if (!base){ $('err').textContent = 'সার্ভারের ঠিকানা লিখুন।'; return; }
+  $('connect').disabled = true;
+  $('err').textContent = 'সংযোগ পরীক্ষা করছি…';
+  try{
+    await probe(base);
+    if ($('save').checked) localStorage.setItem(KEY, base);
+    load(base);
+  }catch(e){
+    $('err').textContent = 'সংযোগ ব্যর্থ: ' + e.message +
+      ' — URL ঠিক আছে? সার্ভার চালু? HTTPS হলে সার্টিফিকেট বৈধ?';
+  }finally{ $('connect').disabled = false; }
+}
+
+function load(base){
+  $('setup').style.display = 'none';
+  $('loader').style.display = 'grid';
+  const frame = $('frame');
+  frame.src = base + '/';
+  frame.style.display = 'block';
+  frame.onload = () => { $('loader').style.display = 'none'; };
+  // If the iframe is blocked (server sends X-Frame-Options), offer to open natively.
+  setTimeout(() => {
+    if ($('loader').style.display !== 'none'){
+      $('loader').style.display = 'none';
+      if (confirm('এই সার্ভারটি অ্যাপের ভিতরে খুলতে দিচ্ছে না। ব্রাউজারে খুলবেন?')){
+        window.location.href = base;
+      }
+    }
+  }, 6000);
+}
+
+function demo(){
+  // On a very first install with no server, point at a placeholder screen.
+  alert('আপনার Sentinel সার্ভারের URL দরকার। কম্পিউটারে `python app.py` চালালে টার্মিনালে URL দেখাবে।');
+}
+
+/* auto-reconnect if the URL is remembered */
+window.addEventListener('DOMContentLoaded', () => {
+  const saved = localStorage.getItem(KEY);
+  if (saved){
+    $('url').value = saved;
+    connect(saved);
+  }
+});
+
+/* Android back button: let the iframe/console handle it first */
+document.addEventListener('backbutton', () => {
+  if (history.length > 1) history.back();
+}, false);
+</script>
+</body>
+</html>

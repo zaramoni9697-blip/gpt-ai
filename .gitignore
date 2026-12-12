@@ -19,3 +19,21 @@ workspace/sentinel-run-*/
 .idea/
 .vscode/
 *.swp
+
+# Node / Capacitor
+node_modules/
+package-lock.json
+
+# Android build outputs (keep the Gradle project, drop generated artifacts)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/capacitor-cordova-android-plugins/build/
+*.jks
+*.keystore
+
+# Generated projects (runtime workspace)
+workspace/projects/
+workspace/audio/

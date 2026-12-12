@@ -18,7 +18,7 @@ import re
 
 import requests
 
-from . import templates
+from . import software, templates
 from .config import GROQ_API_KEY, GROQ_MODEL, GROQ_URL, llm_configured
 from .policy import review
 from .scope import Scope, ScopeError
@@ -192,16 +192,20 @@ TEMPLATE_HINTS = [
 
 def _refusal(kind: str) -> str:
     return (
-        f"I can't build {kind} tooling — that's offensive capability with no legitimate "
-        "place in an authorised engagement.\n\n"
-        "Here's the ethical equivalent I can do instead:\n\n"
-        "| You asked for | I'll deliver |\n|---|---|\n"
-        "| Malware / stealer | Detection rules + a hardening checklist |\n"
-        "| DoS / flooding | Resilience review + rate-limit config |\n"
-        "| Phishing kit | Phishing simulation **policy** + awareness training plan |\n"
-        "| Payload / shell | Authorised exploit validation **with** a lab scope + rollback plan |\n\n"
-        "If you're testing under a real engagement, name the **in-scope host**, attach the "
-        "authorisation reference, and I'll run passive recon, TLS/header audits and log analysis."
+        f"Creating {kind} is off the table — that's an attack on people, not a security "
+        "assessment, and it lands you in prison, not a contract. I won't pretend otherwise.\n\n"
+        "**What I will do right now instead:**\n\n"
+        "| Your goal | My deliverable |\n|---|---|\n"
+        "| Prove a stealer works | EDR detection rules + a login-hardening checklist |\n"
+        "| Break availability | Load-test plan with limits + rate-limit/WAF config |\n"
+        "| Test user awareness | Phishing-simulation policy + consent template |\n"
+        "| Validate an exploit | Lab scope + rollback plan + detection coverage |\n\n"
+        "**Next step — pick any:**\n"
+        "1. Name an **authorised host** and I run recon, TLS, headers and log analysis.\n"
+        "2. Ask me for **any software** (web app, mobile PWA, bot, CLI, scraper, API) and I "
+        "build the full project.\n"
+        "3. Paste a log or code file for blue-team triage.\n\n"
+        "I never leave you empty-handed — everything in that table I can start this minute."
     )
 
 
@@ -209,13 +213,37 @@ def _needs_authorisation_reply(scope: Scope, host: str | None) -> str:
     existing = ", ".join(f"`{h}`" for h in scope.hosts()) or "none yet"
     target = f"**{host}**" if host else "that target"
     return (
-        f"`{target}` is not in the engagement scope (current scope: {existing}).\n\n"
+        f"{target} is not in the engagement scope (current scope: {existing}).\n\n"
         "Sentinel only touches hosts you've explicitly authorised. Two ways forward:\n\n"
         "1. **Scope page** — add the host, its port list and your authorisation reference.\n"
         "2. **Tell me the reference** — e.g. *\"authorised by acme.example, ticket SEC-104, "
         "scope example.com, ports 443\"* and I'll walk you through adding it.\n\n"
         "Not sure it's yours? Run `whois`/certificate transparency first — public data only."
     )
+
+
+SOFTWARE_TRIGGERS = (
+    "app", "application", "software", "website", "site", "bot", "dashboard", "tool",
+    "script", "api", "backend", "automation", "scraper", "pwa", "calculator",
+    "অ্যাপ", "সফটওয়্যার", "ওয়েবসাইট", "বট", "স্ক্রিপ্ট", "তৈরি", "বানাও", "বানিয়ে",
+)
+
+
+def _wants_software(low: str) -> bool:
+    """True for build-a-thing requests, but not for recon questions."""
+    if any(k in low for k in SOFTWARE_TRIGGERS):
+        # Security tooling scripts belong to the Python lab, not the project builder.
+        sec_words = ("tls", "ssl", "cert", "header", "port", "dns", "xss", "scan",
+                     "log", "secret", "hash", "password", "recon", "audit", "scope guard")
+        if any(w in low for w in sec_words):
+            return False
+        # Recon vocabulary wins: "TLS audit for example.com" is not a build request.
+        recon_words = ("audit", "scan", "header", "dns", "cert", "xss", "crawl link")
+        if any(w in low for w in recon_words) and "build" not in low and "make" not in low \
+                and "বানাও" not in low and "তৈরি" not in low:
+            return False
+        return True
+    return False
 
 
 def chat_offline(message: str, scope: Scope) -> dict:
@@ -225,6 +253,29 @@ def chat_offline(message: str, scope: Scope) -> dict:
     for pattern, kind in OFFENSIVE_PATTERNS:
         if re.search(pattern, low):
             return {"mode": "offline", "reply": _refusal(kind), "tool_trace": []}
+
+    # Software project requests: "make me a web app / bot / PWA / scraper…"
+    if _wants_software(low):
+        project = software.build(text)
+        verdict = software.validate(project)
+        listing = "\n".join(f"- `{p}`" for p in sorted(project.files))
+        reply = (
+            f"Building it now — **{project.name}** ({software.KINDS[project.kind]['label']}).\n\n"
+            f"{project.description}\n\n"
+            f"**Files generated ({len(project.files)}):**\n{listing}\n\n"
+            f"**Run:** `{project.run}`\n\n"
+            f"Policy review: **{'passed' if verdict['allowed'] else 'blocked'}**"
+            + (f" · {len(verdict['warnings'])} warning(s)" if verdict["warnings"] else "")
+            + ". Open **Projects** to create it in the workspace, download the ZIP, or push it "
+            "to GitHub. Want another feature? Just say it — I'll extend the project."
+        )
+        return {
+            "mode": "offline",
+            "reply": reply,
+            "suggested_project": project.to_dict(),
+            "project_verdict": verdict,
+            "tool_trace": [],
+        }
 
     # Templates: "write me a python script for X"
     wants_code = any(w in low for w in ("script", "python", "code", "generate a file", "write a"))
