@@ -120,6 +120,11 @@ jobs:
               ok=0
             fi
           done
+          # Hash the real thing so the artifact can be traced back to the commit.
+          for f in engine.js templates.js zip.js; do
+            [ -f "$A/$f" ] && echo "- sha256($f): $(sha256sum "$A/$f" | cut -d' ' -f1)" \
+              >> "$GITHUB_STEP_SUMMARY"
+          done
           if grep -q filesystem /tmp/apk/assets/capacitor.plugins.json 2>/dev/null; then
             echo "- Filesystem plugin: registered" >> "$GITHUB_STEP_SUMMARY"
           else
