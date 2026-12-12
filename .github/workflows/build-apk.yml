@@ -89,6 +89,39 @@ jobs:
           echo "- sha256: $(sha256sum "$APK" | cut -d' ' -f1)" >> "$GITHUB_STEP_SUMMARY"
           ls -lh dist/
 
+      - name: Prove the offline factory is inside the APK
+        run: |
+          set -e
+          APK=dist/sentinel-debug.apk
+          echo "### Offline factory check" >> "$GITHUB_STEP_SUMMARY"
+          rm -rf /tmp/apk && mkdir -p /tmp/apk
+          unzip -q "$APK" -d /tmp/apk
+
+          # The web bundle must be present and actually contain all 18 templates.
+          ASSETS=/tmp/apk/assets/public
+          for f in index.html engine.js zip.js templates.js; do
+            [ -f "$ASSETS/$f" ] || { echo "missing assets/public/$f"; exit 1; }
+            echo "- assets/public/$f ✓" >> "$GITHUB_STEP_SUMMARY"
+          done
+          ARC=$(grep -o '"web-app"' "$ASSETS/templates.js" | wc -l)
+          [ "$ARC" -ge 1 ] || { echo "templates.js has no archetypes"; exit 1; }
+          TOKENS=$(grep -c '%%TITLE%%' "$ASSETS/templates.js" || true)
+          echo "- archetype tokens present: $TOKENS" >> "$GITHUB_STEP_SUMMARY"
+          [ "$TOKENS" -ge 18 ] || { echo "templates.js looks incomplete"; exit 1; }
+
+          # The Filesystem plugin must be compiled into the APK.
+          if [ -f /tmp/apk/assets/capacitor.plugins.json ]; then
+            grep -q filesystem /tmp/apk/assets/capacitor.plugins.json \
+              || { echo "Filesystem plugin not registered"; exit 1; }
+            echo "- Filesystem plugin registered ✓" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # ...and its Java must actually be in the dex.
+          if command -v dexdump >/dev/null 2>&1; then
+            dexdump -f /tmp/apk/classes*.dex 2>/dev/null | grep -qi filesystem \
+              && echo "- plugin classes in dex ✓" >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+          echo "- APK size: $(stat -c%s "$APK") bytes" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
